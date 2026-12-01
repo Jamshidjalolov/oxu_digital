@@ -24,6 +24,10 @@ import MyAttendance from './pages/student/MyAttendance.jsx'
 import Profile from './pages/Profile.jsx'
 import SubjectCreate from './pages/admin/SubjectCreate.jsx'
 import AdminDepartments from './pages/admin/Departments.jsx'
+import TeacherOpenLessons from './pages/teacher/OpenLessons.jsx'
+import OpenLessonCreate from './pages/teacher/OpenLessonCreate.jsx'
+import OpenLessonProtocol from './pages/teacher/OpenLessonProtocol.jsx'
+import AdminOpenLessons from './pages/admin/OpenLessons.jsx'
 
 function HomeRedirect() {
   const { user, loading } = useAuth()
@@ -56,6 +60,7 @@ export default function App() {
         <Route path="schedule" element={<AdminSchedule />} />
         <Route path="report" element={<AdminReport />} />
         <Route path="documents" element={<AdminDocuments />} />
+        <Route path="open-lessons" element={<AdminOpenLessons />} />
         <Route path="profile" element={<Profile />} />
         <Route path="subjects/new" element={<SubjectCreate />} />
       </Route>
@@ -73,6 +78,10 @@ export default function App() {
         <Route path="kpi" element={<TeacherKpi />} />
         <Route path="department-kpi" element={<DepartmentKpi />} />
         <Route path="documents" element={<TeacherDocuments />} />
+        <Route path="open-lessons" element={<TeacherOpenLessons />} />
+        <Route path="open-lessons/create/:lessonId" element={<OpenLessonCreate />} />
+        <Route path="open-lessons/protocols" element={<TeacherOpenLessons protocolsOnly />} />
+        <Route path="open-lessons/protocols/:id" element={<OpenLessonProtocol />} />
         <Route path="profile" element={<Profile />} />
       </Route>
       <Route
@@ -98,8 +107,12 @@ export default function App() {
       </Route>
       <Route path="/department-head" element={<ProtectedRoute roles={['department_head']}><DepartmentLayout /></ProtectedRoute>}>
         <Route index element={<DepartmentKpi />} />
-        <Route path="schedule" element={<TeacherSchedule />} />
+        <Route path="schedule" element={<TeacherSchedule basePath="/department-head" />} />
         <Route path="workload" element={<TeacherStats />} />
+        <Route path="open-lessons" element={<TeacherOpenLessons basePath="/department-head" schedulePath="/department-head/schedule" />} />
+        <Route path="open-lessons/create/:lessonId" element={<OpenLessonCreate basePath="/department-head" schedulePath="/department-head/schedule" />} />
+        <Route path="open-lessons/protocols" element={<TeacherOpenLessons basePath="/department-head" protocolsOnly />} />
+        <Route path="open-lessons/protocols/:id" element={<OpenLessonProtocol basePath="/department-head" />} />
         <Route path="profile" element={<Profile />} />
       </Route>
 

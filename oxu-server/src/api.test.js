@@ -12,7 +12,9 @@ const app = require('./index');
 const User = require('./models/User');
 const Group = require('./models/Group');
 const Subject = require('./models/Subject');
+const Department = require('./models/Department');
 const Lesson = require('./models/Lesson');
+const OpenLesson = require('./models/OpenLesson');
 const Attendance = require('./models/Attendance');
 const Notification = require('./models/Notification');
 const Subscription = require('./models/PushSubscription');
@@ -25,7 +27,7 @@ process.env.VAPID_PUBLIC_KEY = vapid.publicKey;
 process.env.VAPID_PRIVATE_KEY = vapid.privateKey;
 process.env.VAPID_SUBJECT = 'mailto:test@example.com';
 
-let mongo, server, base, group, otherGroup, subject, teacher, otherTeacher, student, otherStudent;
+let mongo, server, base, group, otherGroup, subject, department, teacher, otherTeacher, student, otherStudent;
 let adminToken, teacherToken, studentToken, lessonId;
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -56,6 +58,7 @@ before(async () => {
   group = await Group.create({ name: 'TEST-01' });
   otherGroup = await Group.create({ name: 'TEST-02' });
   subject = await Subject.create({ name: 'Test fan' });
+  department = await Department.create({ name: 'Test kafedra' });
   const password = await bcrypt.hash('123456', 10);
   await User.create({ fullName: 'Test Admin', phone: '900000000', password, role: 'admin', approved: true });
   teacher = await User.create({ fullName: 'Test Teacher', phone: '901000001', password, role: 'teacher', subjects: [subject._id], approved: true });
@@ -73,6 +76,121 @@ after(async () => {
   if (server) await new Promise((resolve) => server.close(resolve));
   await mongoose.disconnect();
   if (mongo) await mongo.stop();
+});
+
+test('open lesson form fills schedule data and saves only eligible announcements', async () => {
+  const zone = { timeZone: 'Asia/Tashkent' };
+  const date = new Intl.DateTimeFormat('en-CA', zone);
+  const time = new Intl.DateTimeFormat('en-GB', { ...zone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const makeLesson = (hours) => {
+    const start = new Date(Date.now() + hours * 3600000);
+    return Lesson.create({
+      teacher: teacher._id, subject: subject._id, groups: [group._id, otherGroup._id],
+      date: date.format(start), startTime: time.format(start), endTime: '21:40',
+      room: '705', building: '4-bino', pairNumber: 4,
+    });
+  };
+  const [future, tooSoon] = await Promise.all([makeLesson(26), makeLesson(23)]);
+  await OpenLesson.init();
+  try {
+    const url = `/open-lessons/lesson/${future._id}`;
+    const context = await call('GET', url, null, teacherToken);
+    assert.equal(context.status, 200);
+    assert.equal(context.data.canSubmit, true);
+    assert.equal(context.data.lesson.subject.name, 'Test fan');
+    assert.equal(context.data.location, '705-xona, 4-bino');
+    assert.deepEqual(context.data.groups.map((g) => g.studentCount), [1, 1]);
+    assert.equal((await call('GET', url, null, await login('901000002'))).status, 404);
+    const body = {
+      lessonId: String(future._id), title: 'Sayyor dars e’loni', topic: 'Amaliy mashg‘ulot mavzusi',
+      kind: 'travelling', groupIds: [String(group._id)], studentCount: 999,
+      onCampus: false, location: 'Hamkor korxona', notes: 'Kirish joyida uchrashuv',
+    };
+    assert.equal((await call('POST', '/open-lessons', { ...body, lessonId: String(tooSoon._id) }, teacherToken)).status, 400);
+    assert.equal((await call('POST', '/open-lessons', { ...body, groupIds: [String(student._id)] }, teacherToken)).status, 400);
+    const created = await call('POST', '/open-lessons', body, teacherToken);
+    assert.equal(created.status, 201);
+    assert.equal(created.data.location, body.location);
+    assert.equal(created.data.studentCount, 1);
+    assert.equal(created.data.onCampus, false);
+    assert.deepEqual(created.data.groups, body.groupIds);
+    assert.equal((await call('POST', '/open-lessons', body, teacherToken)).status, 409);
+    const list = await call('GET', '/open-lessons', null, adminToken);
+    const row = list.data.find((item) => item._id === created.data._id);
+    assert.equal(row.notes, body.notes);
+    assert.equal(row.lesson.subject.name, 'Test fan');
+    assert.equal(row.attendanceSummary, null);
+    const reviewPath = `/open-lessons/${row._id}/review`;
+    assert.equal((await call('PUT', reviewPath, { status: 'approved' }, adminToken)).status, 200);
+    assert.equal((await call('PUT', reviewPath, { status: 'rejected' }, adminToken)).status, 409);
+    const protocolPath = `/open-lessons/${row._id}/protocol`;
+    const file = { name: 'QA.pdf', data: 'data:application/pdf;base64,JVBERi0xLjQK' };
+    const protocol = { title: 'QA ochiq dars bayonnomasi', videoUrl: 'https://example.org/dars-video', file };
+    assert.equal((await call('PUT', protocolPath, { ...protocol, intent: 'draft' }, teacherToken)).status, 400);
+    await Lesson.updateOne({ _id: future._id }, { date: date.format(Date.now() - 86400000) });
+    const detailsPath = `/open-lessons/${row._id}/protocol-details`;
+    const draft = await call('PUT', protocolPath, { ...protocol, intent: 'draft' }, teacherToken);
+    assert.equal(draft.data.protocolStatus, 'draft');
+    assert.equal(draft.data.protocol.data, undefined);
+    assert.equal((await call('GET', detailsPath, null, teacherToken)).data.protocol.title, protocol.title);
+    assert.equal((await call('PUT', protocolPath, { ...protocol, intent: 'submit' }, teacherToken)).status, 400);
+    assert.equal((await call('GET', detailsPath, null, await login('901000002'))).status, 404);
+    assert.equal((await fetch(base + protocolPath, { headers: { Authorization: `Bearer ${adminToken}` } })).status, 404);
+    const adminDraft = (await call('GET', '/open-lessons', null, adminToken)).data.find((item) => item._id === row._id);
+    assert.equal(adminDraft.protocol, undefined);
+    await Attendance.create([
+      { lesson: future._id, student: student._id, markedBy: teacher._id, status: 'present' },
+      { lesson: future._id, student: otherStudent._id, markedBy: teacher._id, status: 'absent' },
+    ]);
+    const withAttendance = await call('GET', '/open-lessons', null, teacherToken);
+    assert.deepEqual(withAttendance.data.find((item) => item._id === row._id).attendanceSummary, { total: 2, present: 1 });
+    assert.equal((await call('GET', detailsPath, null, teacherToken)).data.participantCount, 1);
+    const submitted = await call('PUT', protocolPath, {
+      title: protocol.title, videoUrl: protocol.videoUrl, intent: 'submit', participantCount: 999,
+    }, teacherToken);
+    assert.equal(submitted.data.protocolStatus, 'uploaded');
+    assert.equal(submitted.data.protocol.participantCount, 1);
+    const downloaded = await fetch(base + protocolPath, { headers: { Authorization: `Bearer ${adminToken}` } });
+    assert.equal(await downloaded.text(), '%PDF-1.4\n');
+    const protocolReview = `/open-lessons/${row._id}/protocol-review`;
+    assert.equal((await call('PUT', protocolReview, { status: 'rejected' }, adminToken)).status, 400);
+    const reviewed = await call('PUT', protocolReview, { status: 'approved' }, adminToken);
+    assert.equal(reviewed.data.protocolStatus, 'approved');
+  } finally {
+    await Attendance.deleteMany({ lesson: future._id });
+    await OpenLesson.deleteOne({ lesson: future._id });
+    await Lesson.deleteMany({ _id: { $in: [future._id, tooSoon._id] } });
+  }
+});
+
+test('protocol rejection is visible and overdue drafts expire while staying private', async () => {
+  const [reviewLesson, overdueLesson] = await Lesson.create([day1, day2].map((day) => ({
+    teacher: teacher._id, subject: subject._id, groups: [group._id], date: day,
+    startTime: '08:30', endTime: '09:50', room: '705', building: '4-bino',
+  })));
+  const baseRecord = { teacher: teacher._id, kind: 'open', title: 'Ochiq dars e’loni', topic: 'Ochiq dars mavzusi', status: 'approved' };
+  try {
+    const review = await OpenLesson.create({ ...baseRecord, lesson: reviewLesson._id, protocolStatus: 'uploaded' });
+    const draft = await OpenLesson.create({
+      ...baseRecord, lesson: overdueLesson._id, protocolStatus: 'draft', protocolDueAt: new Date(Date.now() - 1000),
+      protocol: { title: 'Shaxsiy qoralama', name: 'qa.pdf', data: 'data:application/pdf;base64,JVBERi0xLjQK' },
+    });
+    const rejected = await call('PUT', `/open-lessons/${review._id}/protocol-review`, {
+      status: 'rejected', reviewNote: 'Tasdiqlovchi imzo yetishmaydi.',
+    }, adminToken);
+    assert.equal(rejected.data.protocolStatus, 'rejected');
+    const list = await call('GET', '/open-lessons', null, teacherToken);
+    assert.equal(list.data.find((row) => row._id === String(review._id)).protocolReviewNote, 'Tasdiqlovchi imzo yetishmaydi.');
+    const expired = list.data.find((row) => row._id === String(draft._id));
+    assert.equal(expired.protocolStatus, 'rejected');
+    assert.match(expired.protocolReviewNote, /5 kun/);
+    const download = await fetch(base + `/open-lessons/${draft._id}/protocol`, { headers: { Authorization: `Bearer ${adminToken}` } });
+    assert.equal(download.status, 404);
+  } finally {
+    const filter = { $in: [reviewLesson._id, overdueLesson._id] };
+    await OpenLesson.deleteMany({ lesson: filter });
+    await Lesson.deleteMany({ _id: filter });
+  }
 });
 
 test('lessons require a subject assigned to the teacher', async () => {
@@ -228,7 +346,7 @@ test('only administrators can create working student, teacher and admin accounts
   assert.equal((await call('POST', '/admin/users', body, studentToken)).status, 403);
   for (const [i, role] of ['student', 'teacher', 'admin'].entries()) {
     const phone = `90111111${i}`;
-    const result = await call('POST', '/admin/users', { ...body, phone, role, ...(role === 'student' ? { groupId: otherGroup._id.toString() } : {}), ...(role === 'teacher' ? { subjectIds: [subject._id.toString()] } : {}) }, adminToken);
+    const result = await call('POST', '/admin/users', { ...body, phone, role, ...(role === 'student' ? { groupId: otherGroup._id.toString() } : {}), ...(role === 'teacher' ? { subjectIds: [subject._id.toString()], departmentId: String(department._id) } : {}) }, adminToken);
     assert.equal(result.status, 201);
     assert.equal(result.data.approved, true);
     assert.equal(result.data.password, undefined);
@@ -240,7 +358,7 @@ test('only administrators can create working student, teacher and admin accounts
 });
 
 test('administrator-created accounts respect approval and do not expose passwords', async () => {
-  const result = await call('POST', '/admin/users', { fullName: 'Pending Account', phone: '901333333', password: '123456', role: 'teacher', subjectIds: [subject._id.toString()], approved: false }, adminToken);
+  const result = await call('POST', '/admin/users', { fullName: 'Pending Account', phone: '901333333', password: '123456', role: 'teacher', subjectIds: [subject._id.toString()], departmentId: String(department._id), approved: false }, adminToken);
   assert.equal(result.status, 201);
   assert.equal(result.data.approved, false);
   assert.equal(result.data.password, undefined);

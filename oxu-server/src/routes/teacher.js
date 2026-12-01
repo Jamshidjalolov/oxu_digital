@@ -6,6 +6,7 @@ const { auth, requireRole } = require('../middleware/auth');
 const { notifyUsers, notifyAdmins } = require('../notifications');
 const { todayKey } = require('../utils/date');
 const attendanceWindow = require('../utils/attendance-window');
+const attendanceRoster = require('../utils/attendance-roster');
 const AcademicDocument = require('../models/AcademicDocument');
 
 const router = express.Router();
@@ -54,7 +55,9 @@ router.get('/all-department-kpi', requireRole('department_head', 'admin'), async
     }
     rows.sort((a,b) => b.score - a.score);
     rows.forEach((row, i) => { row.rank = i + 1; });
-    result.push({ id: department._id, name: department.name, code: department.code, average: rows.length ? Number((rows.reduce((s,r)=>s+r.score,0)/rows.length).toFixed(2)) : 0, teachers: rows });
+    const departmentDocs = await AcademicDocument.find({ department: department._id, status: 'approved' }).select('type contractAmount');
+    const countType = (type) => departmentDocs.filter(d => d.type === type).length;
+    result.push({ id: department._id, name: department.name, code: department.code, average: rows.length ? Number((rows.reduce((s,r)=>s+r.score,0)/rows.length).toFixed(2)) : 0, teachers: rows, quota: { dgu: [countType('dgu'), 6], book: [countType('book'), 3], monograph: [countType('monograph'), 4], teachingManual: [countType('teaching_manual'), 4], contractAmount: [departmentDocs.filter(d => d.type === 'contract').reduce((s,d)=>s+(d.contractAmount||0),0), 10000000], localArticle: [departmentDocs.filter(d => d.type === 'article' && !/xorijiy|xalqaro|foreign|international|scopus/i.test(d.articleKind||'')).length, rows.length], foreignArticle: [departmentDocs.filter(d => d.type === 'article' && /xorijiy|xalqaro|foreign|international|scopus/i.test(d.articleKind||'')).length, rows.length], internationalThesis: [departmentDocs.filter(d => d.type === 'thesis' && /xalqaro|international/i.test(d.articleKind||'')).length, 2], localThesis: [departmentDocs.filter(d => d.type === 'thesis' && !/xalqaro|international/i.test(d.articleKind||'')).length, 1] } });
   }
   result.sort((a,b) => b.average - a.average);
   res.json({ departments: result });
@@ -65,7 +68,7 @@ router.get('/schedule', async (req, res) => {
   const teacherId = req.user.role === 'admin' ? req.query.teacherId || req.user._id : req.user._id;
   const dates = weekDates(req.query.weekStart || new Date().toISOString().slice(0, 10));
   const lessons = await Lesson.find({ teacher: teacherId, date: { $in: dates } })
-    .populate('subject', 'name')
+    .populate('subject', 'name department')
     .populate('groups', 'name')
     .sort({ date: 1, startTime: 1 });
 
@@ -98,9 +101,7 @@ router.get('/lessons/:id/attendance', async (req, res) => {
   }
 
   const groupIds = lesson.groups.map((g) => g._id);
-  const students = await User.find({ role: 'student', group: { $in: groupIds }, approved: true })
-    .select('fullName')
-    .sort({ fullName: 1 });
+  const students = await attendanceRoster(groupIds);
   const records = await Attendance.find({ lesson: lesson._id });
   const recordMap = {};
   records.forEach((r) => (recordMap[r.student.toString()] = r.status));
@@ -129,7 +130,7 @@ router.put('/lessons/:id/attendance', async (req, res) => {
   }
   if (!attendanceWindow(lesson).allowed) return res.status(400).json({ message: attendanceWindow(lesson).message });
 
-  const students = await User.find({ role: 'student', approved: true, group: { $in: lesson.groups } }).select('_id');
+  const students = await attendanceRoster(lesson.groups);
   const roster = new Set(students.map((s) => s._id.toString()));
   if (!roster.size) return res.status(400).json({ message: 'Bu dars guruhlarida talaba yo‘q' });
   const marked = new Set();

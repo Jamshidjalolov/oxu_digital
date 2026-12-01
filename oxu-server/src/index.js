@@ -11,6 +11,7 @@ app.use(cors({ origin(origin, callback) { callback(null, require('./realtime').o
 const { rateLimit } = require('express-rate-limit');
 app.use('/api',rateLimit({windowMs:60000,limit:600,standardHeaders:true,legacyHeaders:false,message:{message:'So‘rovlar ko‘p. Birozdan keyin urinib ko‘ring.'}}));
 app.use('/api/auth/login',rateLimit({windowMs:900000,limit:30,skipSuccessfulRequests:true,standardHeaders:true,legacyHeaders:false,message:{message:'Kirish urinishlari ko‘p. 15 daqiqadan keyin urinib ko‘ring.'}}));
+app.use('/api/open-lessons', require('./routes/open-lessons'));
 app.use(express.json({ limit: '512kb' }));
 
 app.use('/api/auth', require('./routes/auth'));

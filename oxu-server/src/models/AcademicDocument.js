@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const academicDocumentSchema = new mongoose.Schema({
-  type: { type: String, enum: ['article','thesis','patent','monograph','certificate'], required: true },
+  type: { type: String, enum: ['article','thesis','patent','monograph','certificate','dgu','book','teaching_manual','contract'], required: true },
   title: { type: String, required: true, trim: true, minlength: 8, maxlength: 300 },
   authors: [{ type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true }],
   department: { type: mongoose.Schema.Types.ObjectId, ref: 'Department', default: null },
@@ -15,6 +15,7 @@ const academicDocumentSchema = new mongoose.Schema({
   url: { type: String, trim: true, maxlength: 500, default: '' },
   issn: { type: String, trim: true, maxlength: 30, default: '' },
   pages: { type: Number, min: 1, max: 2000, default: null },
+  contractAmount: { type: Number, min: 0, max: 100000000000, default: 0 },
   file: { name: String, data: String },
   status: { type: String, enum: ['pending','approved','rejected'], default: 'pending' },
   reviewNote: { type: String, maxlength: 500, default: '' },

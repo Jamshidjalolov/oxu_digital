@@ -1,34 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import {
-  CalendarDays,
-  ClipboardCheck,
-  BellRing,
-  ArrowRight,
-  ShieldCheck,
-  Eye,
-  EyeOff,
-  GraduationCap,
-} from 'lucide-react'
+import { ArrowRight, Eye, EyeOff, GraduationCap, LockKeyhole, Phone, ShieldCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext.jsx'
-
-const features = [
-  {
-    icon: CalendarDays,
-    title: 'Haftalik dars jadvali',
-    text: 'O‘qituvchi va talabalar uchun bir manbada, doim yangi.',
-  },
-  {
-    icon: ClipboardCheck,
-    title: 'Bir bosishda davomat',
-    text: 'Davomat qulflanadi — keyin o‘zgartirib bo‘lmaydi.',
-  },
-  {
-    icon: BellRing,
-    title: 'Bildirishnomalar',
-    text: 'Jadval o‘zgarishi haqida push, Telegram va mobil xabar.',
-  },
-]
 
 export default function Login() {
   const { login } = useAuth()
@@ -39,8 +12,8 @@ export default function Login() {
   const [busy, setBusy] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
 
-  const submit = async (e) => {
-    e.preventDefault()
+  const submit = async (event) => {
+    event.preventDefault()
     setError('')
     setBusy(true)
     try {
@@ -57,141 +30,60 @@ export default function Login() {
   }
 
   return (
-    <div className="auth-page">
-      <aside className="auth-visual">
-        <div className="auth-visual-brand">
-          <span className="brand-tile">
-            <img src="/oxu-logo.png" alt="OXU" width="42" height="42" />
-          </span>
-          <div>
-            <strong>OXU Digital</strong>
-            <span>Osiyo Xalqaro Universiteti</span>
-          </div>
-        </div>
-
-        <div>
-          <span className="auth-kicker">TA’LIMNING RAQAMLI MANZILI</span>
-          <h2>
-            Har bir dars.
-            <br />
-            Har bir imkoniyat.
-            <br />
-            <em>Bir qadam yaqin.</em>
-          </h2>
-          <p className="lead">
-            Universitetning ichki platformasi: o‘qituvchilar dars o‘tadi va
-            davomat oladi, talabalar jadvalini kuzatadi, administrator hammasini
-            bir joydan boshqaradi.
-          </p>
-        </div>
-
-        <div className="auth-campus" aria-hidden="true">
-          <GraduationCap size={32} />
-          <div>
-            <strong>Bilimga yo‘l shu yerdan boshlanadi.</strong>
-            <span>Jadval · Davomat · Natijalar</span>
-          </div>
-          <span className="auth-orbit" />
-        </div>
-
-        <div className="auth-features">
-          {features.map(({ icon: Icon, title, text }) => (
-            <div className="auth-feature" key={title}>
-              <Icon size={19} aria-hidden="true" />
-              <div>
-                <strong>{title}</strong>
-                <span>{text}</span>
-              </div>
-            </div>
-          ))}
+    <div className="workspace-login">
+      <aside className="login-overview" aria-label="Osiyo Xalqaro Universiteti">
+        <img className="login-campus-photo" src="/oxu-campus-1-optimized.jpg" alt="" />
+        <div className="login-university-brand">
+          <img className="login-university-logo" src="/oxu-logo.png" alt="Osiyo Xalqaro Universiteti logosi" />
+          <h2>Osiyo Xalqaro<br />Universiteti</h2>
+          <span className="login-brand-rule" aria-hidden="true" />
+          <p>RAQAMLI TA’LIM PLATFORMASI</p>
         </div>
       </aside>
 
-      <main className="auth-panel">
-        <div className="auth-card">
-          <div className="auth-mobile-brand">
-            <span className="brand-tile">
-              <img src="/oxu-logo.png" alt="OXU" width="34" height="34" />
-            </span>
-            <div>
-              <strong>OXU Digital</strong>
-              <span>Osiyo Xalqaro Universiteti</span>
-            </div>
-          </div>
+      <main className="login-workarea">
+        <div className="login-mobile-brand">
+          <img src="/oxu-logo.png" alt="Osiyo Xalqaro Universiteti logosi" />
+        </div>
+        <div className="login-sheet">
+          <span className="login-lock"><ShieldCheck size={25} aria-hidden="true" /></span>
+          <h1>Shaxsiy kabinetga kirish</h1>
+          <p className="login-lead">Telefon raqamingiz va parolingizni kiriting.</p>
 
-          <span className="eyebrow">OXU DIGITAL PLATFORMASI</span>
-          <h2>Xush kelibsiz!</h2>
-          <p className="auth-lead">
-            Telefon raqami va parol bilan davom eting.
-          </p>
-
-          {error && (
-            <div className="form-error" role="alert">
-              {error}
-            </div>
-          )}
+          {error && <div className="form-error" role="alert">{error}</div>}
 
           <form onSubmit={submit}>
             <div className="form-group">
-              <label htmlFor="login-phone">Telefon raqami</label>
-              <div className="phone-field">
-                <span>+998</span>
-                <input
-                  id="login-phone"
-                  className="form-control"
-                  placeholder="901234567"
-                  inputMode="tel"
-                  autoComplete="username"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  required
-                />
+              <label htmlFor="login-phone"><Phone size={17} aria-hidden="true" /> Telefon raqami</label>
+              <div className="login-phone">
+                <span aria-hidden="true">+998</span>
+                <input id="login-phone" className="form-control" placeholder="901234567"
+                  inputMode="tel" autoComplete="username" value={phone}
+                  onChange={(event) => setPhone(event.target.value)} required />
               </div>
             </div>
             <div className="form-group">
-              <label htmlFor="login-password">Parol</label>
-              <div className="password-field">
-                <input
-                  id="login-password"
-                  className="form-control"
-                  type={showPassword ? 'text' : 'password'}
-                  placeholder="••••••"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label={
-                    showPassword ? 'Parolni yashirish' : 'Parolni ko‘rsatish'
-                  }
-                  aria-pressed={showPassword}
-                >
+              <label htmlFor="login-password"><LockKeyhole size={17} aria-hidden="true" /> Parol</label>
+              <div className="login-password">
+                <input id="login-password" className="form-control"
+                  type={showPassword ? 'text' : 'password'} placeholder="••••••"
+                  autoComplete="current-password" value={password}
+                  onChange={(event) => setPassword(event.target.value)} required />
+                <button type="button" onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? 'Parolni yashirish' : 'Parolni ko‘rsatish'}
+                  aria-pressed={showPassword}>
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
             </div>
             <button className="btn btn-primary" disabled={busy}>
-              {busy ? 'Kirilmoqda...' : 'Tizimga kirish'}{' '}
-              <ArrowRight size={17} />
+              {busy ? 'Kirilmoqda...' : 'Tizimga kirish'} <ArrowRight size={17} />
             </button>
           </form>
 
-          <div className="auth-switch">
-            <ShieldCheck
-              size={13}
-              style={{ verticalAlign: -2, marginRight: 4 }}
-            />
-            Hisobni administrator yaratadi. Kirish ma’lumotlarini
-            administratordan oling.
-          </div>
+          <p className="login-help"><GraduationCap size={24} aria-hidden="true" /><span>Kirish ma’lumotlarini universitetingiz administratoridan oling.</span></p>
         </div>
-
-        <p className="auth-foot">
-          © {new Date().getFullYear()} Osiyo Xalqaro Universiteti
-        </p>
+        <p className="login-copyright">© {new Date().getFullYear()} Osiyo Xalqaro Universiteti</p>
       </main>
     </div>
   )

@@ -287,9 +287,8 @@ export default function NotificationCenter() {
                 return (
                   <li key={item._id} className={`notification-item${item.readAt ? '' : ' notification-unread'}`}>
                     <div className="notification-sender" aria-hidden="true">
-                      <span className="sms-logo sms-logo-sm">OXU</span>
+                      <img className="notification-brand-icon" src="/oxu-logo.png" alt="" />
                       <span>OXU Digital</span>
-                      <span className="notification-channel-tag">SMS</span>
                     </div>
                     <div className="notification-item-heading">
                       <h3>{url ? <Link to={url} onClick={() => { markRead(item); setOpen(false) }}>{item.title}</Link> : item.title}</h3>

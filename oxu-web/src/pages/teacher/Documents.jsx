@@ -12,6 +12,11 @@ import client from "../../api/client.js";
 import PageHeader from "../../components/PageHeader.jsx";
 
 const TYPES = [
+  ['dgu', 'GUVOHNOMA (DGU)'],
+  ['book', 'KITOB'],
+  ['monograph', 'MONOGRAFIYA'],
+  ['teaching_manual', 'O‘QUV QO‘LLANMA'],
+  ['contract', 'XO‘JALIK SHARTNOMASI'],
   ["article", "Maqola"],
   ["thesis", "TEZIS (Konferensiya materiallari)"],
   [
@@ -282,6 +287,7 @@ export default function Documents() {
                   onChange={set("impactFactor")}
                 />
               </label>
+              {form.type === 'contract' && <label>Shartnoma summasi (so‘m)<input type="number" min="1" className="form-control" required value={form.contractAmount || ''} onChange={set("contractAmount")} /></label>}
               <label>
                 Scopus bazasiga kiradimi?
                 <select

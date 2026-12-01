@@ -1,9 +1,9 @@
-import { Outlet } from 'react-router-dom'
+import { CalendarDays, ClipboardCheck } from 'lucide-react'
 import MemberShell from '../../components/MemberShell.jsx'
 
 const links = [
-  { to: '/student', label: 'Haftalik jadval', end: true },
-  { to: '/student/attendance', label: 'Mening davomatim' },
+  { to: '/student', label: 'Haftalik jadval', end: true, icon: CalendarDays },
+  { to: '/student/attendance', label: 'Mening davomatim', icon: ClipboardCheck },
   { to: '/student/profile', label: 'Mening profilim' },
 ]
 

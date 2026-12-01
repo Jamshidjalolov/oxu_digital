@@ -1,7 +1,7 @@
-import { MapPin, ClipboardCheck } from 'lucide-react'
+import { MapPin, ClipboardCheck, Megaphone } from 'lucide-react'
 import { Link } from 'react-router-dom'
 
-export default function LessonCard({ lesson, showAttendanceButton = false, rightBadge = null }) {
+export default function LessonCard({ lesson, showAttendanceButton = false, rightBadge = null, onAnnouncement, announcementDisabled = false }) {
   const typeBadge =
     lesson.type === 'Ma’ruza' || lesson.type === "Ma'ruza"
       ? 'badge-blue'
@@ -30,13 +30,22 @@ export default function LessonCard({ lesson, showAttendanceButton = false, right
           </div>
           <div className="lesson-room">
             <MapPin size={14} />
-            {lesson.room}-xona, {lesson.building}
+            {[lesson.room && `${lesson.room}-xona`, lesson.building].filter(Boolean).join(', ') || 'Manzil belgilanmagan'}
           </div>
         </div>
         {showAttendanceButton && (
-          <Link to={`/teacher/lesson/${lesson._id || lesson.id}/attendance`} className="btn btn-success">
-            <ClipboardCheck size={16} /> Davomat
-          </Link>
+          <div className="lesson-actions">
+            {onAnnouncement && (
+              <button type="button" className="btn btn-open-lesson"
+                title={announcementDisabled ? 'E’lon darsdan kamida 24 soat oldin yuboriladi' : undefined}
+                disabled={announcementDisabled} onClick={() => onAnnouncement(lesson)}>
+                <Megaphone size={15} /> Ochiq dars e’loni
+              </button>
+            )}
+            <Link to={`/teacher/lesson/${lesson._id || lesson.id}/attendance`} className="btn btn-success">
+              <ClipboardCheck size={16} /> Davomat
+            </Link>
+          </div>
         )}
         {rightBadge}
       </div>

@@ -11,7 +11,6 @@ import {
   BarChart3,
   RefreshCw,
   MapPin,
-  Clock3,
 } from 'lucide-react'
 import client from '../../api/client.js'
 import {
@@ -54,8 +53,8 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
   useEffect(()=>{const update=()=>setRevision(n=>n+1);window.addEventListener('oxu-refresh',update);return()=>window.removeEventListener('oxu-refresh',update);},[])
-  const today = toISODate(new Date())
-  const weekStart = toISODate(getMonday(null))
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(new Date())
+  const weekStart = toISODate(getMonday(today))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -106,99 +105,59 @@ export default function Dashboard() {
     count: (data?.lessons || []).filter((l) => l.date === date).length,
   }))
   const max = Math.max(1, ...days.map((d) => d.count))
-  const hour = new Date().getHours()
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Tashkent', hour: '2-digit', hourCycle: 'h23' }).format(new Date()))
   const firstName = user?.fullName?.split(' ')[0] || 'Admin'
   const cards = [
     {
       icon: Users,
       label: 'O‘qituvchilar',
       value: data?.teachers,
-      tone: '#3366ef',
-      note: 'Ta’lim beruvchi mutaxassislar',
+      tone: '#4e51ca',
+      to: '/admin/users',
     },
     {
       icon: GraduationCap,
       label: 'Talabalar',
       value: data?.students,
-      tone: '#159b78',
-      note: 'Platformadagi talabalar',
+      tone: '#087c68',
+      to: '/admin/users',
     },
     {
       icon: Layers,
       label: 'O‘quv guruhlari',
       value: data?.groups,
-      tone: '#8464cf',
-      note: 'Barcha ta’lim yo‘nalishlari',
+      tone: '#765087',
+      to: '/admin/groups-subjects',
     },
     {
       icon: CalendarDays,
       label: 'Bugungi darslar',
       value: data ? todayLessons.length : null,
-      tone: '#d78636',
-      note: formatDateUZ(today),
+      tone: '#a16018',
+      to: '/admin/schedule',
     },
   ]
 
   return (
-    <div className="dashboard">
-      <div className="dashboard-heading">
+    <div className="dashboard workspace-dashboard">
+      <section className="dashboard-welcome-strip">
         <div>
-          <span className="eyebrow">UNIVERSITET BOSHQARUVI</span>
-          <h1>Umumiy ko‘rinish</h1>
-          <p>O‘quv jarayonining muhim ko‘rsatkichlari, bir joyda.</p>
-        </div>
-        <button
-          className="btn btn-outline"
-          onClick={() => setRevision((r) => r + 1)}
-          disabled={loading}
-        >
-          <RefreshCw size={15} className={loading ? 'refresh-spinning' : ''} />{' '}
-          Yangilash
-        </button>
-      </div>
-      <section className="hero dashboard-welcome">
-        <div>
-          <span className="hero-eyebrow">
-            <span className="dot-live" /> OXU DIGITAL
-          </span>
-          <h2>
+          <p className="dashboard-date"><CalendarDays size={15} /> {formatDateUZ(today)}</p>
+          <h1>
             {hour < 12
               ? 'Xayrli tong'
               : hour < 18
                 ? 'Xayrli kun'
                 : 'Xayrli kech'}
             , {firstName}!
-          </h2>
-          <p>
-            Yangi kun — yangi imkoniyatlar. O‘quv jarayonini
-            <br className="desktop-break" /> birgalikda samarali boshqaramiz.
-          </p>
-          <div className="hero-actions">
-            <Link className="btn btn-primary" to="/admin/schedule">
-              Dars jadvaliga o‘tish <ArrowRight size={16} />
-            </Link>
-          </div>
+          </h1>
+          <p>{error ? 'Jadvalni yuklab bo‘lmadi.' : loading ? 'Jadval yuklanmoqda…' : `Bugun ${todayLessons.length} ta, shu haftada ${data?.lessons.length ?? 0} ta dars rejalashtirilgan.`}</p>
         </div>
-        <div className="welcome-art" aria-hidden="true">
-          <div className="art-orbit" />
-          <div className="art-window">
-            <span className="art-window-head">
-              <i />
-              <i />
-              <i />
-            </span>
-            <CalendarDays size={32} />
-            <div className="art-calendar">
-              {Array.from({ length: 14 }, (_, i) => (
-                <span key={i} className={i === 10 ? 'selected' : ''}>
-                  {i + 1}
-                </span>
-              ))}
-            </div>
-          </div>
-          <span className="art-float">
-            <GraduationCap size={25} />
-          </span>
+        <div className="dashboard-welcome-actions">
+          <button className="btn btn-outline" type="button" disabled={loading} onClick={() => setRevision((r) => r + 1)}>
+            <RefreshCw size={15} className={loading ? 'refresh-spinning' : ''} /> Yangilash
+          </button>
+          <Link className="btn btn-primary" to="/admin/schedule">Dars jadvali <ArrowRight size={17} /></Link>
         </div>
       </section>
       {error && (
@@ -207,8 +166,8 @@ export default function Dashboard() {
         </div>
       )}
       <div className="stats-grid" aria-busy={loading}>
-        {cards.map(({ icon: Icon, label, value, tone, note }) => (
-          <div className="stat-card" key={label} style={{ '--tone': tone }}>
+        {cards.map(({ icon: Icon, label, value, tone, to }) => (
+          <Link className="stat-card" to={to} key={label} style={{ '--tone': tone }}>
             <div className="stat-top">
               <span className="stat-label">{label}</span>
               <div className="stat-icon">
@@ -216,8 +175,8 @@ export default function Dashboard() {
               </div>
             </div>
             <div className="stat-value">{loading ? '…' : (value ?? '—')}</div>
-            <span className="stat-note">{note}</span>
-          </div>
+            <ArrowRight className="dashboard-stat-arrow" size={17} aria-hidden="true" />
+          </Link>
         ))}
       </div>
       <div className="dashboard-columns">
@@ -288,7 +247,7 @@ export default function Dashboard() {
               <h3>Haftalik faollik</h3>
               <p>Rejalashtirilgan darslar soni</p>
             </div>
-            <Clock3 size={18} />
+            <Link className="text-link" to="/admin/report">Hisobot <ArrowRight size={14} /></Link>
           </div>
           <div className="weekly-total">
             {loading ? '…' : (data?.lessons.length ?? '—')}
