@@ -25,6 +25,8 @@ export default function SubjectCreate() {
     file = useRef(null);
   const [form, setForm] = useState({
     name: "",
+    nameRu: "",
+    nameEn: "",
     code: "",
     direction: "",
     course: 1,
@@ -169,6 +171,8 @@ export default function SubjectCreate() {
           </div>
           <div className="subject-two">
             {input("name", "Fan nomi", true)}
+            {input("nameRu", "Ruscha nomi (mavjud bo‘lsa)")}
+            {input("nameEn", "Inglizcha nomi (mavjud bo‘lsa)")}
           </div>
           <AcademicPicker
             form={form}

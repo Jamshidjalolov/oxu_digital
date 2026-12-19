@@ -7,7 +7,7 @@ const { auth } = require('../middleware/auth');
 
 const router = express.Router();
 const normalizePhone = (value) => typeof value === 'string' ? value.replace(/[\s()+-]/g, '').replace(/^998(?=\d{9}$)/, '') : '';
-const publicUser = (user) => ({ id: user._id, fullName: user.fullName, phone: user.phone, avatar: user.avatar || '', role: user.role, group: user.group, department: user.department, approved: user.approved });
+const publicUser = (user) => ({ id: user._id, fullName: user.fullName, phone: user.phone, avatar: user.avatar || '', role: user.role, position: user.position || '', group: user.group, department: user.department, approved: user.approved });
 const sign = (user) => jwt.sign({ id: user._id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES || '7d' });
 
 router.post('/login', async (req, res) => {
@@ -19,6 +19,8 @@ router.post('/login', async (req, res) => {
   const user = await User.findOne({ phone }).populate('group', 'name').populate('department', 'name code');
   if (!user || !(await bcrypt.compare(password, user.password))) return res.status(401).json({ message: 'Telefon yoki parol noto‘g‘ri' });
   if (!user.approved) return res.status(403).json({ message: 'Hisobingiz hali admin tomonidan tasdiqlanmagan' });
+  user.lastLoginAt = new Date();
+  await User.updateOne({ _id: user._id }, { $set: { lastLoginAt: user.lastLoginAt } });
   res.json({ token: sign(user), user: publicUser(user) });
 });
 

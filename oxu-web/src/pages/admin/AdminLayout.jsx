@@ -21,6 +21,7 @@ const sections = [
       { to: '/admin/users', icon: Users, label: 'Foydalanuvchilar' },
       { to: '/admin/departments', icon: Building2, label: 'Kafedralar' },
       { to: '/admin/documents', icon: FileText, label: 'Ilmiy hujjatlar' },
+      { to: '/admin/scientific', icon: BarChart3, label: 'Ilmiy bo‘lim va maoshlar' },
       { to: '/admin/profile', icon: Users, label: 'Mening profilim' },
     ],
   },

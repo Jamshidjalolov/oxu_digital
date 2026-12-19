@@ -16,6 +16,9 @@ const subjectSchema = new mongoose.Schema(
     deliveryHours: { type: Map, of: [Number], default: {} },
     groups: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Group' }],
     syllabus: { name: String, data: String },
+    nameRu: { type: String, trim: true, maxlength: 160, default: '' },
+    nameEn: { type: String, trim: true, maxlength: 160, default: '' },
+    responsibleTeacher: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
   },
   { timestamps: true }
 );

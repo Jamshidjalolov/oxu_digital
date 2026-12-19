@@ -28,12 +28,20 @@ import TeacherOpenLessons from './pages/teacher/OpenLessons.jsx'
 import OpenLessonCreate from './pages/teacher/OpenLessonCreate.jsx'
 import OpenLessonProtocol from './pages/teacher/OpenLessonProtocol.jsx'
 import AdminOpenLessons from './pages/admin/OpenLessons.jsx'
+import Mentees from './pages/teacher/Mentees.jsx'
+import Staff from './pages/department/Staff.jsx'
+import StaffSchedule from './pages/department/StaffSchedule.jsx'
+import DepartmentSubjects from './pages/department/Subjects.jsx'
+import PedagogSubjects from './pages/teacher/PedagogSubjects.jsx'
+import Scientific from './pages/Scientific.jsx'
+import ScientificLayout from './pages/ScientificLayout.jsx'
 
 function HomeRedirect() {
   const { user, loading } = useAuth()
   if (loading) return <div className="page-loading">Yuklanmoqda...</div>
   if (!user) return <Navigate to="/login" replace />
   if (user.role === 'admin') return <Navigate to="/admin" replace />
+  if (user.role === 'scientific') return <Navigate to="/scientific" replace />
   if (user.role === 'department_head') return <Navigate to="/department-head" replace />
   if (user.role === 'teacher') return <Navigate to="/teacher" replace />
   return <Navigate to="/student" replace />
@@ -59,6 +67,7 @@ export default function App() {
         <Route path="groups-subjects" element={<AdminGroupsSubjects />} />
         <Route path="schedule" element={<AdminSchedule />} />
         <Route path="report" element={<AdminReport />} />
+        <Route path="scientific" element={<Scientific />} />
         <Route path="documents" element={<AdminDocuments />} />
         <Route path="open-lessons" element={<AdminOpenLessons />} />
         <Route path="profile" element={<Profile />} />
@@ -75,9 +84,14 @@ export default function App() {
       >
         <Route index element={<TeacherSchedule />} />
         <Route path="stats" element={<TeacherStats />} />
+        <Route path="monthly-work" element={<Scientific />} />
+        <Route path="pedagog-subjects" element={<PedagogSubjects />} />
+        <Route path="pedagog-subjects/:subjectId" element={<PedagogSubjects />} />
+        <Route path="pedagog-subjects/:subjectId/topics/:topicId/resource" element={<PedagogSubjects />} />
         <Route path="kpi" element={<TeacherKpi />} />
         <Route path="department-kpi" element={<DepartmentKpi />} />
         <Route path="documents" element={<TeacherDocuments />} />
+        <Route path="mentees" element={<Mentees />} />
         <Route path="open-lessons" element={<TeacherOpenLessons />} />
         <Route path="open-lessons/create/:lessonId" element={<OpenLessonCreate />} />
         <Route path="open-lessons/protocols" element={<TeacherOpenLessons protocolsOnly />} />
@@ -109,6 +123,14 @@ export default function App() {
         <Route index element={<DepartmentKpi />} />
         <Route path="schedule" element={<TeacherSchedule basePath="/department-head" />} />
         <Route path="workload" element={<TeacherStats />} />
+        <Route path="monthly-work" element={<Scientific />} />
+        <Route path="staff" element={<Staff />} />
+        <Route path="subjects" element={<DepartmentSubjects />} />
+        <Route path="pedagog-subjects" element={<PedagogSubjects basePath="/department-head" />} />
+        <Route path="pedagog-subjects/:subjectId" element={<PedagogSubjects basePath="/department-head" />} />
+        <Route path="pedagog-subjects/:subjectId/topics/:topicId/resource" element={<PedagogSubjects basePath="/department-head" />} />
+        <Route path="staff/:id/schedule" element={<StaffSchedule />} />
+        <Route path="mentees" element={<Mentees />} />
         <Route path="open-lessons" element={<TeacherOpenLessons basePath="/department-head" schedulePath="/department-head/schedule" />} />
         <Route path="open-lessons/create/:lessonId" element={<OpenLessonCreate basePath="/department-head" schedulePath="/department-head/schedule" />} />
         <Route path="open-lessons/protocols" element={<TeacherOpenLessons basePath="/department-head" protocolsOnly />} />
@@ -116,6 +138,12 @@ export default function App() {
         <Route path="profile" element={<Profile />} />
       </Route>
 
+      <Route path="/scientific" element={<ProtectedRoute roles={['scientific']}><ScientificLayout /></ProtectedRoute>}>
+        <Route index element={<Scientific />} />
+        <Route path="documents" element={<AdminDocuments />} />
+        <Route path="open-lessons" element={<AdminOpenLessons />} />
+        <Route path="profile" element={<Profile />} />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

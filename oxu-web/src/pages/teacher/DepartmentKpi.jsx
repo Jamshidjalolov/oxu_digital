@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { Award, Building2, FileText, Medal, TrendingUp } from "lucide-react";
+import { Award, Building2, FileText, Medal, TrendingUp, Plus, X } from "lucide-react";
 import client from "../../api/client.js";
 import PageHeader from "../../components/PageHeader.jsx";
 export default function DepartmentKpi() {
   const [data, setData] = useState({ departments: [] }),
     [selected, setSelected] = useState(""),
     [error, setError] = useState("");
+  const [penaltyOpen, setPenaltyOpen] = useState(false), [savingPenalty, setSavingPenalty] = useState(false);
+  const [penalty, setPenalty] = useState({ teacherId: "", points: "1", reason: "", month: new Date().toISOString().slice(0, 7) });
   useEffect(() => {
     client
       .get("/teacher/all-department-kpi")
@@ -21,6 +23,12 @@ export default function DepartmentKpi() {
   const allTeachers = data.departments
     .flatMap((d) => d.teachers.map((t) => ({ ...t, department: d.name })))
     .sort((a, b) => b.score - a.score);
+  const savePenalty = async (event) => {
+    event.preventDefault(); setSavingPenalty(true); setError("");
+    try { await client.post("/teacher/kpi-penalties", penalty); setPenaltyOpen(false); setPenalty({ ...penalty, reason: "" }); const r = await client.get("/teacher/all-department-kpi", { params: { month: penalty.month } }); setData(r.data); }
+    catch (e) { setError(e.response?.data?.message || "Minus bandi saqlanmadi"); }
+    finally { setSavingPenalty(false); }
+  };
   return (
     <div className="department-kpi-page">
       <PageHeader
@@ -47,6 +55,7 @@ export default function DepartmentKpi() {
                 ))}
               </select>
             </label>
+            <button type="button" className="btn btn-outline" onClick={() => { setPenalty({ ...penalty, teacherId: dep?.teachers?.[0]?.id || "" }); setPenaltyOpen(true); }}><Plus size={15}/> Minus bandi qo‘shish</button>
           </div>
           <div className="department-rank-grid">
             {data.departments.map((d, i) => (
@@ -100,6 +109,7 @@ export default function DepartmentKpi() {
                     <th>Darslar</th>
                     <th>Davomat</th>
                     <th>Maqolalar</th>
+                    <th>Minus</th>
                     <th>KPI</th>
                   </tr>
                 </thead>
@@ -121,6 +131,7 @@ export default function DepartmentKpi() {
                         {t.present}/{t.present + t.absent}
                       </td>
                       <td>{t.documents?.length || 0}</td>
+                      <td>{t.penaltyPoints ? <span className="kpi-minus" title={t.penalties?.map(p => p.reason).join("; ")}>−{t.penaltyPoints} <small>{t.penalties?.[0]?.reason}</small></span> : "—"}</td>
                       <td className="kpi-points">{t.score}</td>
                     </tr>
                   ))}
@@ -168,6 +179,7 @@ export default function DepartmentKpi() {
               ))}
             </div>
           </div>
+          {penaltyOpen && <div className="modal-overlay" onClick={() => !savingPenalty && setPenaltyOpen(false)}><form className="modal" onSubmit={savePenalty} onClick={(e) => e.stopPropagation()}><div className="modal-header"><h3>Minus bandi qo‘shish</h3><button type="button" className="modal-close" onClick={() => setPenaltyOpen(false)}><X size={19}/></button></div><p className="page-subtitle">Minus qo‘yishdan oldin sabab va izoh majburiy. Izoh xodim KPI tarixida saqlanadi.</p><label className="form-group">O‘qituvchi<select className="form-control" required value={penalty.teacherId} onChange={e => setPenalty({ ...penalty, teacherId: e.target.value })}><option value="">Tanlang</option>{(dep?.teachers || []).map(t => <option key={t.id} value={t.id}>{t.fullName}</option>)}</select></label><label className="form-group">Minus ball<input className="form-control" type="number" min="0.1" max="10" step="0.1" required value={penalty.points} onChange={e => setPenalty({ ...penalty, points: e.target.value })}/></label><label className="form-group">Oy<input className="form-control" type="month" required value={penalty.month} onChange={e => setPenalty({ ...penalty, month: e.target.value })}/></label><label className="form-group">Sabab va izoh<textarea className="form-control" minLength={10} maxLength={1000} required rows={4} placeholder="Masalan: dars jadvali bo‘yicha hisobot o‘z vaqtida topshirilmadi..." value={penalty.reason} onChange={e => setPenalty({ ...penalty, reason: e.target.value })}/></label><div className="modal-actions"><button type="button" className="btn btn-outline" onClick={() => setPenaltyOpen(false)}>Bekor qilish</button><button className="btn btn-primary" disabled={savingPenalty}>{savingPenalty ? "Saqlanmoqda…" : "Minusni saqlash"}</button></div></form></div>}
         </>
       )}
     </div>

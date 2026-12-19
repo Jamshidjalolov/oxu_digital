@@ -9,7 +9,7 @@ const Lesson = require("../models/Lesson");
 const Attendance = require("../models/Attendance");
 const Notification = require("../models/Notification");
 const { auth, requireRole } = require("../middleware/auth");
-const { notifyAdmins, notifyLesson } = require("../notifications");
+const { notifyAdmins, notifyLesson, notifyUsers } = require("../notifications");
 const { todayKey, addDaysKey } = require("../utils/date");
 const Subscription = require("../models/PushSubscription");
 
@@ -32,7 +32,7 @@ router.use((req, res, next) => {
     if (req.body[key] !== undefined && typeof req.body[key] !== "string")
       return res.status(400).json({ message: "Maydon formati noto‘g‘ri" });
   }
-  if (req.body.role && !["admin", "teacher", "student", "department_head"].includes(req.body.role))
+  if (req.body.role && !["admin", "teacher", "student", "department_head", "scientific"].includes(req.body.role))
     return res.status(400).json({ message: "Noto‘g‘ri rol" });
   if (req.body.approved !== undefined && typeof req.body.approved !== "boolean")
     return res.status(400).json({ message: "Tasdiqlash holati noto‘g‘ri" });
@@ -156,6 +156,7 @@ router.post("/users", async (req, res) => {
       .status(400)
       .json({ message: "O‘qituvchi uchun kamida bitta fan tanlang" });
   const departmentId = req.body.departmentId;
+  if (req.body.position !== undefined && !Object.hasOwn(require('../scientific-policy').positions, req.body.position)) return res.status(400).json({ message: 'Lavozimni to‘g‘ri tanlang' });
   if (["teacher", "department_head"].includes(role) && (!departmentId || !mongoose.isObjectIdOrHexString(departmentId) || !(await Department.exists({ _id: departmentId, active: true })))) return res.status(400).json({ message: "O‘qituvchi uchun kafedrani tanlang" });
   const user = await User.create({
     fullName,
@@ -163,6 +164,7 @@ router.post("/users", async (req, res) => {
     password: await bcrypt.hash(password, 10),
     role,
     approved,
+    position: ['teacher', 'department_head'].includes(role) ? req.body.position || '' : '',
     group: role === "student" ? groupId : null,
     department: ["teacher", "department_head"].includes(role) ? departmentId : null,
     subjects: ["teacher", "department_head"].includes(role) ? subjects.ids : [],
@@ -190,6 +192,10 @@ router.post("/users", async (req, res) => {
 router.put("/users/:id", async (req, res) => {
   const { fullName, phone, role, groupId, approved } = req.body;
   const update = { fullName, phone, role };
+  if (req.body.position !== undefined) {
+    if (!Object.hasOwn(require('../scientific-policy').positions, req.body.position)) return res.status(400).json({ message: 'Lavozimni to‘g‘ri tanlang' });
+    update.position = req.body.position;
+  }
   if (["teacher", "department_head"].includes(role) && req.body.departmentId) {
     if (!mongoose.isObjectIdOrHexString(req.body.departmentId) || !(await Department.exists({ _id: req.body.departmentId, active: true }))) return res.status(400).json({ message: "Kafedra topilmadi" });
     update.department = req.body.departmentId;
@@ -234,6 +240,11 @@ router.put("/users/:id", async (req, res) => {
     new: true,
     runValidators: true,
   }).select("-password");
+  if ((role && !['teacher', 'department_head'].includes(role)) || approved === false ||
+      (update.department && String(previous.department || '') !== String(update.department)))
+    await Subject.updateMany({ responsibleTeacher: user._id }, { $set: { responsibleTeacher: null } });
+  if ((role && !['teacher', 'department_head'].includes(role)) || approved === false)
+    await Group.updateMany({ mentor: user._id }, { $set: { mentor: null, mentorAssignedAt: null } });
   const labels = {
     fullName: "F.I.Sh",
     phone: "telefon",
@@ -285,6 +296,8 @@ router.delete("/users/:id", async (req, res) => {
     user: user._id,
   });
   await require("../models/Notification").deleteMany({ user: user._id });
+  await Subject.updateMany({ responsibleTeacher: user._id }, { $set: { responsibleTeacher: null } });
+  await Group.updateMany({ mentor: user._id }, { $set: { mentor: null, mentorAssignedAt: null } });
   await User.deleteOne({ _id: user._id });
   await notifyAdmins({
     actor: req.user._id,
@@ -374,7 +387,7 @@ router.get("/notification-deliveries/:id", async (req, res) => {
 });
 
 router.get("/groups", async (req, res) => {
-  const groups = await Group.find().sort({ name: 1 });
+  const groups = await Group.find().populate('mentor', 'fullName role approved').sort({ name: 1 });
   const withCount = await Promise.all(
     groups.map(async (g) => ({
       ...g.toObject(),
@@ -385,6 +398,51 @@ router.get("/groups", async (req, res) => {
     })),
   );
   res.json(withCount);
+});
+
+// Guruh tahriri va ustoz-shogird biriktirish faqat administrator qo'lida.
+router.put('/groups/:id', async (req, res) => {
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'Guruh noto‘g‘ri tanlangan' });
+  const group = await Group.findById(req.params.id);
+  if (!group) return res.status(404).json({ message: 'Guruh topilmadi' });
+  const mentorId = req.body.mentorId;
+  const previousMentor = String(group.mentor || '');
+  if (mentorId !== undefined && mentorId !== null && mentorId !== '') {
+    if (typeof mentorId !== 'string' || !mongoose.isObjectIdOrHexString(mentorId)) return res.status(400).json({ message: 'Ustoz noto‘g‘ri tanlangan' });
+    const mentor = await User.findOne({ _id: mentorId, role: { $in: ['teacher', 'department_head'] }, approved: true });
+    if (!mentor) return res.status(400).json({ message: 'Faqat faol o‘qituvchi yoki kafedra mudirini biriktiring' });
+  }
+  if (req.body.name !== undefined) {
+    if (typeof req.body.name !== 'string' || req.body.name.trim().length < 2 || req.body.name.trim().length > 80) return res.status(400).json({ message: 'Guruh nomi 2–80 belgi bo‘lsin' });
+    group.name = req.body.name.trim();
+  }
+  if (req.body.capacity !== undefined) {
+    const capacity = Number(req.body.capacity);
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > 200) return res.status(400).json({ message: 'Talaba limiti 1 dan 200 gacha bo‘lsin' });
+    const studentCount = await User.countDocuments({ group: group._id, role: 'student' });
+    if (capacity < studentCount) return res.status(400).json({ message: `Limit ${studentCount} nafar mavjud talabadan kam bo‘lolmaydi` });
+    group.capacity = capacity;
+  }
+  if (mentorId !== undefined) {
+    const nextId = mentorId || null;
+    if (String(group.mentor || '') !== String(nextId || '')) {
+      group.mentor = nextId;
+      group.mentorAssignedAt = nextId ? new Date() : null;
+    }
+  }
+  await group.save();
+  if (String(group.mentor || '') !== previousMentor)
+    require('../realtime').publish([previousMentor, group.mentor].filter(Boolean));
+  if (group.mentor && String(group.mentor) !== previousMentor)
+    await notifyUsers([group.mentor], {
+      actor: req.user._id,
+      kind: 'mentor.assigned',
+      title: 'Yangi shogirdlar guruhi biriktirildi',
+      body: `${group.name} guruhi sizga ustoz-shogird yo‘nalishida biriktirildi. Shogirdlar ro‘yxatini profilingizdan ko‘ring.`,
+      urls: { teacher: '/teacher/mentees', department_head: '/department-head/mentees' },
+    });
+  await group.populate('mentor', 'fullName role approved');
+  res.json({ ...group.toObject(), studentCount: await User.countDocuments({ group: group._id, role: 'student' }) });
 });
 
 router.post("/groups", async (req, res) => {
@@ -494,6 +552,8 @@ router.post("/subjects", async (req, res) => {
       .json({ message: "Manba rasmiy katalogdan tanlansin" });
   const {
     name,
+    nameRu = "",
+    nameEn = "",
     code = "",
     direction = "",
     course = 1,
@@ -509,6 +569,10 @@ router.post("/subjects", async (req, res) => {
   if (
     typeof code !== "string" ||
     code.length > 40 ||
+    typeof nameRu !== "string" ||
+    nameRu.length > 160 ||
+    typeof nameEn !== "string" ||
+    nameEn.length > 160 ||
     typeof direction !== "string" ||
     direction.length > 160 ||
     typeof description !== "string" ||
@@ -577,6 +641,8 @@ router.post("/subjects", async (req, res) => {
       });
   const subject = await Subject.create({
     name,
+    nameRu: nameRu.trim(),
+    nameEn: nameEn.trim(),
     code,
     direction,
     department,

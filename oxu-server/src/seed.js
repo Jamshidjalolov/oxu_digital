@@ -6,6 +6,8 @@ const Group = require('./models/Group');
 const Subject = require('./models/Subject');
 const Lesson = require('./models/Lesson');
 const Attendance = require('./models/Attendance');
+const Department = require('./models/Department');
+const SubjectTopic = require('./models/SubjectTopic');
 
 const groupsData = ['S4-ATT-24', 'S5-ATT-24', 'S6-ATT-24', 'KM2-ATT-25'];
 const subjectsData = ['Kiberxavfsizlik asoslari', 'Kompyuter tarmoqlari', 'Elektronika va sxemalar'];
@@ -107,13 +109,27 @@ async function seedData() {
     fullName: 'Admin', phone: '900000000', password: hash, role: 'admin', approved: true,
   });
 
+  const department = await Department.create({ name: 'Aniq fanlar va raqamli texnologiyalar kafedrasi', code: 'AFRT', active: true });
   const groups = await Group.insertMany(groupsData.map((name) => ({ name })));
-  const subjects = await Subject.insertMany(subjectsData.map((name) => ({ name })));
+  const subjects = await Subject.insertMany(subjectsData.map((name, index) => ({ name, code: `OXU-${index + 1}`, department: department.name, semester: 1, course: 1, credits: 4 })));
 
   const teachers = [];
   for (const t of teachersData) {
     const assigned = [...new Set(lessonsData.filter((lesson) => lesson.teacher === teachers.length).map((lesson) => lesson.subject))];
-    teachers.push(await User.create({ ...t, subjects: assigned.map((index) => subjects[index]._id), password: hash, approved: true }));
+    teachers.push(await User.create({ ...t, department: department._id, subjects: assigned.map((index) => subjects[index]._id), password: hash, approved: true }));
+  }
+  await Subject.updateOne({ _id: subjects[0]._id }, { $set: { responsibleTeacher: teachers[0]._id } });
+  await Subject.updateOne({ _id: subjects[1]._id }, { $set: { responsibleTeacher: teachers[1]._id } });
+  const demoTopics = [
+    ['Elektronika va sxemalar bo‘yicha kirish', 'lecture'],
+    ['Kiberxavfsizlik asoslari', 'practice'],
+    ['Kompyuter tarmoqlarida xavfsizlik', 'lab'],
+  ];
+  for (const [title, kind] of demoTopics) {
+    await SubjectTopic.updateOne({ subject: subjects[0]._id, semester: '2026-fall', title, kind }, {
+      $setOnInsert: { subject: subjects[0]._id, semester: '2026-fall', title, kind, createdBy: teachers[0]._id,
+        resource: { name: 'demo-mavzu.pdf', title: 'Demo mavzu matni', data: Buffer.from('%PDF-1.4\nDemo OXU Digital\n%%EOF').toString('base64'), uploadedAt: new Date() } },
+    }, { upsert: true });
   }
 
   let s = 0;
@@ -151,6 +167,28 @@ async function seedData() {
 }
 
 module.exports = seedData;
+module.exports.ensureDemoPedagogData = async function ensureDemoPedagogData() {
+  const department = await Department.findOneAndUpdate(
+    { code: 'AFRT' },
+    { $setOnInsert: { name: 'Aniq fanlar va raqamli texnologiyalar kafedrasi', code: 'AFRT', active: true } },
+    { upsert: true, new: true },
+  );
+  const hash = await bcrypt.hash('123456', 10);
+  const teacher = await User.findOneAndUpdate(
+    { phone: '901000001', role: 'teacher' },
+    { $set: { department: department._id, approved: true }, $setOnInsert: { fullName: 'RAJABOV AZIZBEK RAVSHANBOYEVICH', password: hash, role: 'teacher', subjects: [] } },
+    { upsert: true, new: true },
+  );
+  const subject = await Subject.findOneAndUpdate(
+    { name: 'Kiberxavfsizlik asoslari' },
+    { $set: { department: department.name, semester: 1, course: 1, credits: 4, responsibleTeacher: teacher._id }, $setOnInsert: { code: 'OXU-1', name: 'Kiberxavfsizlik asoslari' } },
+    { upsert: true, new: true },
+  );
+  await User.updateOne({ _id: teacher._id }, { $addToSet: { subjects: subject._id } });
+  const count = await SubjectTopic.countDocuments({ subject: subject._id, semester: '2026-fall' });
+  if (!count) await SubjectTopic.create({ subject: subject._id, semester: '2026-fall', title: 'Kiberxavfsizlik asoslari', kind: 'lecture', createdBy: teacher._id,
+    resource: { name: 'demo-mavzu.pdf', title: 'Demo mavzu matni', data: Buffer.from('%PDF-1.4\nDemo OXU Digital\n%%EOF').toString('base64'), uploadedAt: new Date() } });
+};
 
 if (require.main === module) {
   const connectDB = require('./db');

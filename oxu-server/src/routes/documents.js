@@ -11,13 +11,13 @@ const clean = (v, max) => typeof v === 'string' ? v.trim().slice(0, max) : '';
 const shape = d => ({ ...d.toObject(), file: d.file?.name ? { name: d.file.name } : null });
 
 router.get('/', async (req, res) => {
-  const filter = req.user.role === 'admin' ? {} : { authors: req.user._id };
+  const filter = ['admin', 'scientific'].includes(req.user.role) ? {} : { authors: req.user._id };
   const docs = await AcademicDocument.find(filter).populate('authors', 'fullName').populate('department', 'name').populate('reviewedBy', 'fullName').sort({ createdAt: -1 });
   res.json(docs.map(shape));
 });
 router.get('/:id/file', async (req, res) => {
   const doc = await AcademicDocument.findById(req.params.id).select('authors file status');
-  if (!doc || (req.user.role !== 'admin' && !doc.authors.some(id => String(id) === String(req.user._id)))) return res.status(404).json({ message: 'Hujjat topilmadi' });
+  if (!doc || (!['admin', 'scientific'].includes(req.user.role) && !doc.authors.some(id => String(id) === String(req.user._id)))) return res.status(404).json({ message: 'Hujjat topilmadi' });
   if (!doc.file?.data) return res.status(404).json({ message: 'Fayl mavjud emas' });
   res.json({ name: doc.file.name, data: doc.file.data });
 });
@@ -41,7 +41,7 @@ router.post('/', requireRole('teacher', 'department_head'), async (req, res) => 
   await notifyAdmins({ actor: req.user._id, kind: 'document.submitted', title: 'Yangi ilmiy hujjat', body: `${req.user.fullName} “${doc.title}” hujjatini tasdiqlashga yubordi.`, urls: { admin: '/admin/documents' } });
   res.status(201).json(shape(doc));
 });
-router.put('/:id/review', requireRole('admin'), async (req, res) => {
+router.put('/:id/review', requireRole('admin', 'scientific'), async (req, res) => {
   const { status, reviewNote = '' } = req.body;
   if (!['approved','rejected'].includes(status)) return res.status(400).json({ message: 'Tasdiq holati noto‘g‘ri' });
   const doc = await AcademicDocument.findById(req.params.id);

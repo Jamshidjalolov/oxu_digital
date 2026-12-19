@@ -41,7 +41,7 @@ function protocolIsShared(row) {
 }
 
 router.get('/', async (req, res) => {
-  const isAdmin = req.user.role === 'admin';
+  const isAdmin = ['admin', 'scientific'].includes(req.user.role);
   const filter = isAdmin ? {} : { teacher: req.user._id };
   await expireProtocols(filter);
   const rows = await OpenLesson.find(filter)
@@ -134,7 +134,7 @@ router.post('/', teacherOnly, async (req, res) => {
   });
   res.status(201).json(row);
 });
-router.put('/:id/review', requireRole('admin'), async (req, res) => {
+router.put('/:id/review', requireRole('admin', 'scientific'), async (req, res) => {
   const { status } = req.body;
   const reviewNote = clean(req.body.reviewNote).slice(0, 500);
   if (!['approved', 'rejected'].includes(status)) return res.status(400).json({ message: 'Holat noto‘g‘ri.' });
@@ -278,16 +278,16 @@ router.put('/:id/protocol', async (req, res) => {
 
 router.get('/:id/protocol', async (req, res) => {
   const filter = { _id: req.params.id };
-  if (req.user.role !== 'admin') filter.teacher = req.user._id;
+  if (!['admin', 'scientific'].includes(req.user.role)) filter.teacher = req.user._id;
   const row = await OpenLesson.findOne(filter).select('protocolStatus protocolExpiredAt protocol.data');
-  if (!row?.protocol?.data || (req.user.role === 'admin' && !protocolIsShared(row))) {
+  if (!row?.protocol?.data || (['admin', 'scientific'].includes(req.user.role) && !protocolIsShared(row))) {
     return res.status(404).json({ message: 'PDF topilmadi.' });
   }
   res.set('Cache-Control', 'private, no-store');
   res.attachment('bayonnoma.pdf').send(Buffer.from(row.protocol.data.slice(pdfPrefix.length), 'base64'));
 });
 
-router.put('/:id/protocol-review', requireRole('admin'), async (req, res) => {
+router.put('/:id/protocol-review', requireRole('admin', 'scientific'), async (req, res) => {
   const { status } = req.body;
   const note = clean(req.body.reviewNote).slice(0, 500);
   if (!['approved', 'rejected'].includes(status)) return res.status(400).json({ message: 'Holat noto‘g‘ri.' });

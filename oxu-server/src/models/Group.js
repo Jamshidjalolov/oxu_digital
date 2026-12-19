@@ -13,6 +13,8 @@ const groupSchema = new mongoose.Schema(
     semester: { type: Number, min: 1, max: 12, default: null },
     capacity: { type: Number, min: 1, max: 200, default: 30 },
     active: { type: Boolean, default: true },
+    mentor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    mentorAssignedAt: { type: Date, default: null },
   },
   { timestamps: true }
 );

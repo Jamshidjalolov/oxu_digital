@@ -11,12 +11,16 @@ app.use(cors({ origin(origin, callback) { callback(null, require('./realtime').o
 const { rateLimit } = require('express-rate-limit');
 app.use('/api',rateLimit({windowMs:60000,limit:600,standardHeaders:true,legacyHeaders:false,message:{message:'So‘rovlar ko‘p. Birozdan keyin urinib ko‘ring.'}}));
 app.use('/api/auth/login',rateLimit({windowMs:900000,limit:30,skipSuccessfulRequests:true,standardHeaders:true,legacyHeaders:false,message:{message:'Kirish urinishlari ko‘p. 15 daqiqadan keyin urinib ko‘ring.'}}));
+app.use('/api', require('./scientific-refresh'));
 app.use('/api/open-lessons', require('./routes/open-lessons'));
+app.use('/api/pedagog-subjects', require('./routes/pedagog-subjects'));
 app.use(express.json({ limit: '512kb' }));
 
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/teacher', require('./routes/teacher'));
+app.use('/api/department-subjects', require('./routes/department-subjects'));
+app.use('/api/scientific', require('./routes/scientific'));
 app.use('/api/documents', require('./routes/documents'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api', require('./routes/student'));
@@ -44,7 +48,8 @@ if (require.main === module) {
   connectDB().then(async () => {
     if (process.env.NODE_ENV !== 'production') {
       const User = require('./models/User');
-      if ((await User.countDocuments()) === 0) await require('./seed')();
+      const seed = require('./seed');
+      if ((await User.countDocuments()) === 0) await seed();
     }
     const server = app.listen(PORT, () => console.log(`oxu-server ishga tushdi: http://localhost:${PORT}`));
     require('./realtime').attach(server);

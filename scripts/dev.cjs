@@ -63,6 +63,15 @@ async function waitForApi() {
     "API tayyor bo‘lmadi. MongoDB sozlamalarini tekshiring yoki npm run demo ishlating.",
   );
 }
+async function seedScientificDemo(env) {
+  if (!args.has('--demo')) return;
+  await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['scripts/demo-scientific.cjs'], { cwd: path.join(root, 'oxu-server'), env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    child.stdout.on('data', chunk => process.stdout.write(`[SCIENTIFIC DEMO] ${chunk}`));
+    child.stderr.on('data', chunk => process.stderr.write(`[SCIENTIFIC DEMO] ${chunk}`));
+    child.once('error', reject); child.once('exit', code => code === 0 ? resolve() : reject(new Error(`Scientific demo seeder stopped (${code})`)));
+  });
+}
 
 async function shutdown(code = 0) {
   if (stopping) return;
@@ -141,6 +150,7 @@ async function main() {
   }
   launch("API", "oxu-server", "src/index.js", [], env);
   await waitForApi();
+  await seedScientificDemo(env);
   if (stopping) return;
   launch("WEB", "oxu-web", "node_modules/vite/bin/vite.js", [
     "--host",

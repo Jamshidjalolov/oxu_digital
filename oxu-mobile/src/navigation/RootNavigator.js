@@ -10,6 +10,7 @@ import TeacherTabs from './TeacherTabs';
 import StudentTabs from './StudentTabs';
 import TeacherAttendanceScreen from '../screens/teacher/TeacherAttendanceScreen';
 import AdminScreen from './AdminTabs';
+import ScientificScreen from '../screens/ScientificScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -57,6 +58,8 @@ export default function RootNavigator() {
           <Stack.Screen name="Admin" component={AdminScreen} />
         ) : user.role === 'student' ? (
           <Stack.Screen name="Student" component={StudentTabs} />
+        ) : user.role === 'scientific' ? (
+          <Stack.Screen name="Scientific" component={ScientificScreen} />
         ) : (
           <>
             <Stack.Screen name="Teacher" component={TeacherTabs} />

@@ -19,6 +19,7 @@ export default function Login() {
     try {
       const user = await login(phone.trim(), password)
       if (user.role === 'admin') navigate('/admin')
+      else if (user.role === 'scientific') navigate('/scientific')
       else if (user.role === 'teacher') navigate('/teacher')
       else if (user.role === 'department_head') navigate('/department-head')
       else navigate('/student')

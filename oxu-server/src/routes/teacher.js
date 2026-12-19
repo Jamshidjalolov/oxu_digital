@@ -8,9 +8,83 @@ const { todayKey } = require('../utils/date');
 const attendanceWindow = require('../utils/attendance-window');
 const attendanceRoster = require('../utils/attendance-roster');
 const AcademicDocument = require('../models/AcademicDocument');
+const KpiPenalty = require('../models/KpiPenalty');
+const Group = require('../models/Group');
+const Department = require('../models/Department');
+const mongoose = require('mongoose');
 
 const router = express.Router();
 router.use(auth, requireRole('teacher', 'department_head', 'admin'));
+
+const STAFF_PAIRS = [
+  ['08:30', '09:50'], ['10:00', '11:20'], ['11:30', '12:50'],
+  ['12:50', '14:10'], ['14:20', '15:40'], ['15:50', '17:10'],
+  ['17:20', '18:40'], ['18:50', '20:10'], ['20:20', '21:40'],
+];
+
+function semesterBounds(value) {
+  const match = /^(20\d{2})-(fall|spring)$/.exec(String(value || ''));
+  if (!match) return null;
+  const year = Number(match[1]);
+  return match[2] === 'fall'
+    ? { from: `${year}-09-01`, to: `${year + 1}-01-31` }
+    : { from: `${year}-02-01`, to: `${year}-08-31` };
+}
+
+router.get('/department-staff', requireRole('department_head', 'admin'), async (req, res) => {
+  const [yearText, monthText] = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent', year: 'numeric', month: '2-digit' }).format(new Date()).split('-');
+  const year = Number(yearText), month = Number(monthText);
+  const semester = req.query.semester || `${month === 1 ? year - 1 : year}-${month >= 9 || month === 1 ? 'fall' : 'spring'}`;
+  const bounds = semesterBounds(semester);
+  if (!bounds) return res.status(400).json({ message: 'Semestr formati noto‘g‘ri' });
+  if (req.query.departmentId && !mongoose.isObjectIdOrHexString(req.query.departmentId)) return res.status(400).json({ message: 'Kafedra noto‘g‘ri tanlangan' });
+  const departments = await Department.find({ active: true }).select('name code').sort({ name: 1 }).lean();
+  const filter = { role: { $in: ['teacher', 'department_head'] }, approved: true };
+  if (req.query.departmentId) filter.department = req.query.departmentId;
+  const staff = await User.find(filter).select('fullName role department subjects lastLoginAt').populate('department', 'name code').sort({ fullName: 1 }).lean();
+  const ids = staff.map(user => user._id);
+  const lessons = await Lesson.find({ teacher: { $in: ids }, date: { $gte: bounds.from, $lte: bounds.to } }).select('teacher date pairNumber type').lean();
+  const byTeacher = new Map(ids.map(id => [String(id), { total: 0, lecture: 0, practice: 0, laboratory: 0, lastLesson: null }]));
+  for (const lesson of lessons) {
+    const row = byTeacher.get(String(lesson.teacher));
+    if (!row) continue;
+    row.total += 2;
+    if (lesson.type === "Ma'ruza") row.lecture += 2;
+    else if (lesson.type === 'Laboratoriya') row.laboratory += 2;
+    else row.practice += 2;
+    if (!row.lastLesson || lesson.date > row.lastLesson) row.lastLesson = lesson.date;
+  }
+  res.json({ semester, departments, rows: staff.map(user => ({
+    id: user._id, fullName: user.fullName, role: user.role,
+    department: user.department ? { id: user.department._id, name: user.department.name, code: user.department.code } : null,
+    subjectCount: user.subjects?.length || 0, lastLoginAt: user.lastLoginAt || null, ...byTeacher.get(String(user._id)),
+  })) });
+});
+
+router.get('/department-staff/:id/schedule', requireRole('department_head', 'admin'), async (req, res) => {
+  if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(400).json({ message: 'O‘qituvchi noto‘g‘ri tanlangan' });
+  const teacher = await User.findOne({ _id: req.params.id, role: { $in: ['teacher', 'department_head'] }, approved: true }).select('fullName role department').populate('department', 'name code');
+  if (!teacher) return res.status(404).json({ message: 'O‘qituvchi topilmadi' });
+  const weekStart = req.query.weekStart || todayKey();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart) || Number.isNaN(Date.parse(`${weekStart}T00:00:00Z`))) return res.status(400).json({ message: 'Hafta sanasi noto‘g‘ri' });
+  const dates = weekDates(weekStart);
+  const lessons = await Lesson.find({ teacher: teacher._id, date: { $in: dates } }).select('date pairNumber startTime endTime room building type subject groups').populate('subject', 'name').populate('groups', 'name').sort({ date: 1, pairNumber: 1 }).lean();
+  const byDay = Object.fromEntries(dates.map(date => [date, STAFF_PAIRS.map(([startTime, endTime], index) => ({ pairNumber: index + 1, startTime, endTime, lesson: null }))]));
+  for (const lesson of lessons) {
+    const pair = lesson.pairNumber || STAFF_PAIRS.findIndex(([start]) => start === lesson.startTime) + 1;
+    if (pair >= 1 && pair <= STAFF_PAIRS.length && byDay[lesson.date]) byDay[lesson.date][pair - 1].lesson = lesson;
+  }
+  res.json({ teacher, weekStart, dates, byDay, busy: lessons.length, free: dates.length * STAFF_PAIRS.length - lessons.length });
+});
+
+router.get('/mentees', async (req, res) => {
+  const groups = await Group.find({ mentor: req.user._id }).select('name course educationType mentorAssignedAt').sort({ name: 1 }).lean();
+  const groupIds = groups.map(group => group._id);
+  const students = await User.find({ role: 'student', group: { $in: groupIds }, approved: true }).select('fullName group').sort({ fullName: 1 }).lean();
+  const byGroup = new Map(groups.map(group => [String(group._id), { ...group, students: [] }]));
+  for (const student of students) byGroup.get(String(student.group))?.students.push({ _id: student._id, fullName: student.fullName });
+  res.json({ groups: [...byGroup.values()], total: students.length });
+});
 
 const fmt = (dt) =>
   `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -39,6 +113,7 @@ router.get('/department-kpi', requireRole('department_head', 'admin'), async (re
   res.json({ rows, departmentId, average: rows.length ? Number((rows.reduce((s, r) => s + r.score, 0) / rows.length).toFixed(2)) : 0 });
 });
 router.get('/all-department-kpi', requireRole('department_head', 'admin'), async (req, res) => {
+  const month = /^20\d{2}-(0[1-9]|1[0-2])$/.test(req.query.month || '') ? req.query.month : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Tashkent' }).format(new Date()).slice(0, 7);
   const departments = await require('../models/Department').find({ active: true }).sort({ name: 1 });
   const result = [];
   for (const department of departments) {
@@ -49,9 +124,12 @@ router.get('/all-department-kpi', requireRole('department_head', 'admin'), async
       const present = await Attendance.countDocuments({ lesson: { $in: lessons.map(l => l._id) }, status: 'present' });
       const absent = await Attendance.countDocuments({ lesson: { $in: lessons.map(l => l._id) }, status: 'absent' });
       const docs = await AcademicDocument.find({ authors: teacher._id, status: 'approved' }).select('title awardedScore createdAt publishedAt journal');
+      const penalties = await KpiPenalty.find({ teacher: teacher._id, month, status: 'approved' }).populate('createdBy', 'fullName').sort({ createdAt: -1 }).lean();
       const researchScore = docs.reduce((sum, d) => sum + (d.awardedScore || 0), 0);
-      const score = Number(Math.min(10, (teacher.subjects.length * 1.5) + (present ? 1 : 0) + researchScore).toFixed(2));
-      rows.push({ id: teacher._id, fullName: teacher.fullName, subjects: teacher.subjects.length, lessons: lessons.length, present, absent, researchScore, score, documents: docs });
+      const rawScore = Math.min(10, (teacher.subjects.length * 1.5) + (present ? 1 : 0) + researchScore);
+      const penaltyPoints = penalties.reduce((sum, item) => sum + item.points, 0);
+      const score = Number(Math.max(0, rawScore - penaltyPoints).toFixed(2));
+      rows.push({ id: teacher._id, fullName: teacher.fullName, subjects: teacher.subjects.length, lessons: lessons.length, present, absent, researchScore, rawScore: Number(rawScore.toFixed(2)), penaltyPoints, penalties, score, documents: docs });
     }
     rows.sort((a,b) => b.score - a.score);
     rows.forEach((row, i) => { row.rank = i + 1; });
@@ -60,7 +138,22 @@ router.get('/all-department-kpi', requireRole('department_head', 'admin'), async
     result.push({ id: department._id, name: department.name, code: department.code, average: rows.length ? Number((rows.reduce((s,r)=>s+r.score,0)/rows.length).toFixed(2)) : 0, teachers: rows, quota: { dgu: [countType('dgu'), 6], book: [countType('book'), 3], monograph: [countType('monograph'), 4], teachingManual: [countType('teaching_manual'), 4], contractAmount: [departmentDocs.filter(d => d.type === 'contract').reduce((s,d)=>s+(d.contractAmount||0),0), 10000000], localArticle: [departmentDocs.filter(d => d.type === 'article' && !/xorijiy|xalqaro|foreign|international|scopus/i.test(d.articleKind||'')).length, rows.length], foreignArticle: [departmentDocs.filter(d => d.type === 'article' && /xorijiy|xalqaro|foreign|international|scopus/i.test(d.articleKind||'')).length, rows.length], internationalThesis: [departmentDocs.filter(d => d.type === 'thesis' && /xalqaro|international/i.test(d.articleKind||'')).length, 2], localThesis: [departmentDocs.filter(d => d.type === 'thesis' && !/xalqaro|international/i.test(d.articleKind||'')).length, 1] } });
   }
   result.sort((a,b) => b.average - a.average);
-  res.json({ departments: result });
+  res.json({ month, departments: result });
+});
+
+router.post('/kpi-penalties', requireRole('department_head', 'admin'), async (req, res) => {
+  const teacherId = req.body.teacherId;
+  const points = Number(req.body.points);
+  const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+  const month = typeof req.body.month === 'string' ? req.body.month : '';
+  if (!mongoose.isObjectIdOrHexString(teacherId) || !Number.isFinite(points) || points <= 0 || points > 10 || !/^20\d{2}-(0[1-9]|1[0-2])$/.test(month) || reason.length < 10 || reason.length > 1000)
+    return res.status(400).json({ message: 'Minus ball, oy va kamida 10 belgilik sababni kiriting' });
+  const teacher = await User.findOne({ _id: teacherId, role: { $in: ['teacher', 'department_head'] }, approved: true }).select('department fullName');
+  if (!teacher) return res.status(404).json({ message: 'O‘qituvchi topilmadi' });
+  if (req.user.role === 'department_head' && String(teacher.department) !== String(req.user.department)) return res.status(403).json({ message: 'Faqat o‘z kafedrangiz xodimiga minus bera olasiz' });
+  const penalty = await KpiPenalty.create({ teacher: teacher._id, department: teacher.department, points, reason, month, createdBy: req.user._id });
+  require('../realtime').publish([teacher._id, req.user._id]);
+  res.status(201).json(await penalty.populate('createdBy', 'fullName'));
 });
 
 // Haftalik jadval (kunlar bo'yicha guruhlangan)

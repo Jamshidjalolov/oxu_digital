@@ -78,6 +78,114 @@ after(async () => {
   if (mongo) await mongo.stop();
 });
 
+test('admin assigns a group mentor and only that teacher sees its students', async () => {
+  const path = `/admin/groups/${group._id}`;
+  try {
+    const forbidden = await call('PUT', path, { mentorId: teacher.id }, teacherToken);
+    assert.equal(forbidden.status, 403);
+    const invalid = await call('PUT', path, { mentorId: student.id }, adminToken);
+    assert.equal(invalid.status, 400);
+    const assigned = await call('PUT', path, { mentorId: teacher.id }, adminToken);
+    assert.equal(assigned.status, 200);
+    assert.equal(String(assigned.data.mentor._id), teacher.id);
+    const mine = await call('GET', '/teacher/mentees', null, teacherToken);
+    assert.equal(mine.status, 200);
+    assert.equal(mine.data.total, 1);
+    assert.equal(mine.data.groups[0].students[0].fullName, student.fullName);
+    assert.equal(mine.data.groups[0].students[0].phone, undefined);
+    const other = await call('GET', '/teacher/mentees', null, await login('901000002'));
+    assert.equal(other.status, 200);
+    assert.equal(other.data.total, 0);
+    const moved = await call('PUT', path, { mentorId: otherTeacher.id }, adminToken);
+    assert.equal(moved.status, 200);
+    assert.equal((await call('GET', '/teacher/mentees', null, teacherToken)).data.total, 0);
+  } finally {
+    await Group.updateOne({ _id: group._id }, { $set: { mentor: null, mentorAssignedAt: null } });
+  }
+});
+
+test('department head filters staff and sees real free and busy lesson slots', async () => {
+  const password = await bcrypt.hash('123456', 10);
+  const head = await User.create({ fullName: 'Test Head', phone: '901000099', password, role: 'department_head', department: department._id, subjects: [subject._id], approved: true });
+  const lesson = await Lesson.create({ teacher: teacher._id, subject: subject._id, groups: [group._id], date: day1, startTime: '08:30', endTime: '09:50', pairNumber: 1, type: "Ma'ruza", room: '705', building: '1-bino' });
+  await User.updateOne({ _id: teacher._id }, { $set: { department: department._id } });
+  try {
+    const token = await login(head.phone);
+    const year = Number(day1.slice(0, 4)), month = Number(day1.slice(5, 7));
+    const semester = `${month === 1 ? year - 1 : year}-${month >= 9 || month === 1 ? 'fall' : 'spring'}`;
+    assert.equal((await call('GET', `/teacher/department-staff?semester=${semester}`, null, teacherToken)).status, 403);
+    const report = await call('GET', `/teacher/department-staff?semester=${semester}&departmentId=${department._id}`, null, token);
+    assert.equal(report.status, 200);
+    assert.equal(report.data.rows.find(row => row.id === teacher.id).total, 2);
+    assert.equal(report.data.rows.find(row => row.id === teacher.id).lecture, 2);
+    assert.match(report.data.rows.find(row => row.id === teacher.id).lastLoginAt, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/);
+    assert.equal(report.data.rows.some(row => row.id === otherTeacher.id), false);
+    const schedule = await call('GET', `/teacher/department-staff/${teacher.id}/schedule?weekStart=${weekStart}`, null, token);
+    assert.equal(schedule.status, 200);
+    assert.equal(schedule.data.byDay[day1][0].lesson.subject.name, subject.name);
+    assert.equal(schedule.data.byDay[day1][1].lesson, null);
+    assert.equal(schedule.data.free, 53);
+    assert.equal((await call('GET', `/teacher/department-staff/${teacher.id}/schedule?weekStart=${weekStart}`, null, studentToken)).status, 403);
+  } finally {
+    await Lesson.deleteOne({ _id: lesson._id });
+    await User.updateOne({ _id: teacher._id }, { $set: { department: null } });
+    await User.deleteOne({ _id: head._id });
+  }
+});
+
+test('last login changes only after successful authentication', async () => {
+  const beforeLogin = (await User.findById(teacher._id).select('lastLoginAt')).lastLoginAt;
+  const rejected = await call('POST', '/auth/login', { phone: teacher.phone, password: 'wrong-password' });
+  assert.equal(rejected.status, 401);
+  assert.equal((await User.findById(teacher._id).select('lastLoginAt')).lastLoginAt?.toISOString(), beforeLogin?.toISOString());
+  const accepted = await call('POST', '/auth/login', { phone: teacher.phone, password: '123456' });
+  assert.equal(accepted.status, 200);
+  assert.ok((await User.findById(teacher._id).select('lastLoginAt')).lastLoginAt >= beforeLogin);
+});
+
+test('department subjects use stored records and only own head assigns a responsible teacher', async () => {
+  const password = await bcrypt.hash('123456', 10);
+  const head = await User.create({ fullName: 'Subject Head', phone: '901000098', password, role: 'department_head', department: department._id, subjects: [subject._id], approved: true });
+  const owned = await Subject.create({ name: 'Kafedra fan test', nameRu: 'Тестовый предмет', nameEn: 'Test subject', department: department.name, semester: 1, groups: [group._id], syllabus: { name: 'test.pdf', data: 'data:application/pdf;base64,JVBERi0=' } });
+  const year = Number(day1.slice(0, 4)), month = Number(day1.slice(5, 7));
+  const semester = `${month === 1 ? year - 1 : year}-fall`;
+  const lesson = await Lesson.create({ teacher: teacher._id, subject: owned._id, groups: [group._id], date: day1, startTime: '08:30', endTime: '09:50', pairNumber: 1 });
+  const announcement = await OpenLesson.create({ lesson: lesson._id, teacher: teacher._id, kind: 'open', title: 'Test open lesson', topic: 'Real stored topic', groups: [group._id], status: 'approved', protocol: { name: 'report.pdf' }, protocolStatus: 'approved' });
+  await User.updateOne({ _id: teacher._id }, { $set: { department: department._id } });
+  try {
+    const headToken = await login(head.phone);
+    assert.equal((await call('GET', `/department-subjects?semester=${semester}`, null, teacherToken)).status, 403);
+    const listing = await call('GET', `/department-subjects?semester=${semester}&departmentId=${department._id}`, null, headToken);
+    assert.equal(listing.status, 200);
+    const row = listing.data.rows.find(item => item.id === owned.id);
+    assert.equal(row.groupCount, 1);
+    assert.equal(row.lessonCount, 1);
+    assert.equal(row.syllabusCount, 1);
+    assert.equal(row.topicCount, 1);
+    assert.equal(row.topicResourceCount, 1);
+    assert.equal(row.nameRu, 'Тестовый предмет');
+    assert.equal(row.responsible, null);
+    const detail = await call('GET', `/department-subjects/${owned.id}?semester=${semester}`, null, headToken);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.data.groups[0].name, group.name);
+    assert.equal(detail.data.syllabus.name, 'test.pdf');
+    assert.equal(detail.data.topics[0].topic, 'Real stored topic');
+    assert.equal((await call('GET', `/department-subjects/${owned.id}?semester=${semester}`, null, teacherToken)).status, 403);
+    assert.equal((await call('PUT', `/department-subjects/${owned.id}/responsible`, { teacherId: otherTeacher.id }, headToken)).status, 400);
+    const assigned = await call('PUT', `/department-subjects/${owned.id}/responsible`, { teacherId: teacher.id }, headToken);
+    assert.equal(assigned.status, 200);
+    assert.equal(assigned.data.responsible.id, teacher.id);
+    assert.equal((await call('GET', `/department-subjects?semester=${semester}&departmentId=${department._id}`, null, headToken)).data.rows.find(item => item.id === owned.id).responsible.id, teacher.id);
+    assert.equal((await call('PUT', `/department-subjects/${owned.id}/responsible`, { teacherId: null }, teacherToken)).status, 403);
+  } finally {
+    await OpenLesson.deleteOne({ _id: announcement._id });
+    await Lesson.deleteOne({ _id: lesson._id });
+    await Subject.deleteOne({ _id: owned._id });
+    await User.updateOne({ _id: teacher._id }, { $set: { department: null } });
+    await User.deleteOne({ _id: head._id });
+  }
+});
+
 test('open lesson form fills schedule data and saves only eligible announcements', async () => {
   const zone = { timeZone: 'Asia/Tashkent' };
   const date = new Intl.DateTimeFormat('en-CA', zone);
@@ -847,4 +955,42 @@ test('expired final-attempt leases become terminal without another send', async 
     assert.equal(updated.state, 'failed');
     assert.equal(updated.errorCode, 'RETRY_LIMIT_REACHED');
   }
+});
+
+test('pedagog subjects: responsibility, topics, PDF lifecycle and access isolation', async () => {
+  const Topic = require('./models/SubjectTopic');
+  const own = await Subject.create({ name: 'Pedagog PDF test', responsibleTeacher: teacher._id });
+  const foreign = await Subject.create({ name: 'Foreign PDF test', responsibleTeacher: otherTeacher._id });
+  const term = '2026-fall';
+  const path = `/pedagog-subjects/${own._id}`;
+  assert.equal((await call('GET', '/pedagog-subjects?semester=' + term, null, studentToken)).status, 403);
+  const list = await call('GET', '/pedagog-subjects?semester=' + term, null, teacherToken);
+  assert.equal(list.status, 200);
+  assert.ok(list.data.some(row => row.id === String(own._id)));
+  assert.ok(!list.data.some(row => row.id === String(foreign._id)));
+  assert.equal((await call('GET', `/pedagog-subjects/${foreign._id}?semester=${term}`, null, teacherToken)).status, 403);
+  assert.equal((await call('POST', path + '/topics', { title: '   ', kind: 'lecture', semester: term }, teacherToken)).status, 400);
+  const created = await call('POST', path + '/topics', { title: '  Dasturlash asoslari  ', kind: 'lecture', semester: term }, teacherToken);
+  assert.equal(created.status, 201);
+  assert.equal(created.data.title, 'Dasturlash asoslari');
+  const resource = path + '/topics/' + created.data.id + '/resource';
+  const invalid = await call('PUT', resource, { title: 'Mavzu matni', name: 'test.pdf', data: Buffer.from('not pdf').toString('base64') }, teacherToken);
+  assert.equal(invalid.status, 400);
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj<</Type /Catalog>>endobj\n%%EOF');
+  assert.equal((await call('PUT', resource, { title: 'Mavzu matni', name: 'test.pdf', data: pdf.toString('base64') }, teacherToken)).status, 200);
+  const download = await fetch(base + resource, { headers: { Authorization: `Bearer ${teacherToken}` } });
+  assert.equal(download.status, 200);
+  assert.equal(download.headers.get('content-type'), 'application/pdf');
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), pdf);
+  const stored = await call('GET', path + '?semester=' + term, null, teacherToken);
+  assert.equal(stored.data.topics[0].resource.name, 'test.pdf');
+  assert.equal(stored.data.topics[0].resource.data, undefined);
+  const otherToken = await login('901000002');
+  assert.equal((await call('DELETE', resource, null, otherToken)).status, 403);
+  assert.equal((await call('DELETE', resource, null, teacherToken)).status, 200);
+  assert.equal((await call('GET', resource, null, teacherToken)).status, 404);
+  await Subject.findByIdAndUpdate(own._id, { responsibleTeacher: otherTeacher._id });
+  assert.equal((await call('GET', path + '?semester=' + term, null, teacherToken)).status, 403);
+  await Topic.deleteMany({ subject: own._id });
+  await Subject.deleteMany({ _id: { $in: [own._id, foreign._id] } });
 });

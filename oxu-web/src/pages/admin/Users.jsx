@@ -4,7 +4,7 @@ import client from '../../api/client.js'
 import { useConfirm } from '../../components/ConfirmProvider.jsx'
 import PageHeader from '../../components/PageHeader.jsx'
 
-const roleLabels = { admin: 'Administrator', teacher: "O'qituvchi", student: 'Talaba', department_head: 'Kafedra mudiri' }
+const roleLabels = { admin: 'Administrator', teacher: "O'qituvchi", student: 'Talaba', department_head: 'Kafedra mudiri', scientific: 'Ilmiy bo‘lim' }
 const emptyForm = {
   fullName: '',
   phone: '',
@@ -13,6 +13,7 @@ const emptyForm = {
   groupId: '',
   subjectIds: [],
   departmentId: '',
+  position: '',
   approved: true,
 }
 
@@ -22,6 +23,7 @@ export default function Users() {
   const [groups, setGroups] = useState([])
   const [subjects, setSubjects] = useState([])
   const [departments, setDepartments] = useState([])
+  const [positions, setPositions] = useState({})
   const [roleFilter, setRoleFilter] = useState('')
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
@@ -78,6 +80,7 @@ export default function Users() {
       .then(({ data }) => setSubjects(data))
       .catch(() => setSubjects([]))
     client.get('/admin/departments').then(({ data }) => setDepartments(data)).catch(() => setDepartments([]))
+    client.get('/scientific/policy').then(({ data }) => setPositions(data.positions)).catch(() => setPositions({}))
   }, [])
 
   const openAdd = () => {
@@ -104,6 +107,7 @@ export default function Users() {
       groupId: u.group?.id || u.group?._id || '',
       subjectIds: (u.subjects || []).map((s) => s.id || s._id),
       departmentId: u.department?.id || u.department?._id || '',
+      position: u.position || '',
       approved: u.approved !== false,
     })
     setError('')
@@ -139,6 +143,7 @@ export default function Users() {
       }
       if (!resetOnly && form.role === 'student' && form.groupId) payload.groupId = form.groupId
       if (!resetOnly && ['teacher', 'department_head'].includes(form.role)) { payload.subjectIds = form.subjectIds; payload.departmentId = form.departmentId }
+      if (!resetOnly && ['teacher', 'department_head'].includes(form.role)) payload.position = form.position
       if (form.password) payload.password = form.password
       if ((!editing || resetOnly) && !form.password) {
         setError('Parolni kiriting')
@@ -268,7 +273,7 @@ export default function Users() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 8 }}>
-                        {['student', 'teacher', 'department_head'].includes(u.role) && <button className="btn btn-outline btn-sm" style={{ whiteSpace: 'nowrap' }} aria-label={`${u.fullName}: login va parol`} onClick={() => openEdit(u, true)}><KeyRound size={15} /> Login / parol</button>}
+                        {['student', 'teacher', 'department_head', 'scientific'].includes(u.role) && <button className="btn btn-outline btn-sm" style={{ whiteSpace: 'nowrap' }} aria-label={`${u.fullName}: login va parol`} onClick={() => openEdit(u, true)}><KeyRound size={15} /> Login / parol</button>}
                         <button className="btn-icon" title="Tahrirlash" onClick={() => openEdit(u)}>
                           <Pencil size={15} />
                         </button>
@@ -352,6 +357,7 @@ export default function Users() {
                   <option value="student">Talaba</option>
                   <option value="teacher">O'qituvchi</option>
                   <option value="department_head">Kafedra mudiri</option>
+                  <option value="scientific">Ilmiy bo‘lim</option>
                   <option value="admin">Administrator</option>
                 </select>
               </div>
@@ -378,6 +384,7 @@ export default function Users() {
                 </div>
               )}
               {['teacher', 'department_head'].includes(form.role) && <div className="form-group"><label>Kafedra *</label><select className="form-control" value={form.departmentId} onChange={set('departmentId')} required><option value="">Kafedrani tanlang</option>{departments.map(d => <option key={d._id} value={d._id}>{d.name}{d.code ? ` · ${d.code}` : ''}</option>)}</select></div>}
+              {['teacher', 'department_head'].includes(form.role) && <div className="form-group"><label>Lavozim *</label><select className="form-control" value={form.position} onChange={set('position')} required><option value="">Lavozimni tanlang</option>{Object.entries(positions).map(([key, p]) => <option key={key} value={key}>{p.label} · {p.salary.toLocaleString('uz-UZ')} so‘m · {p.annualHours} soat/yil</option>)}</select></div>}
               {form.role === 'student' && (
                 <div className="form-group">
                   <label>Guruh</label>
