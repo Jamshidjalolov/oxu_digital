@@ -50,6 +50,14 @@ Web `/api` so‘rovlarini Vite orqali 5000-portga uzatadi. Alohida joylashtirish
 
 Vercel bu repozitoriyada faqat React/Vite web frontend uchun sozlangan. Express API, MongoDB, WebSocket va bildirishnoma worker’ini doimiy ishlaydigan backend hostga joylashtiring; Vercel frontend projectiga backendni qo‘shmang.
 
+### Render backend
+
+`render.yaml` Render Blueprint orqali `oxu-server` API’ni deploy qiladi. Avval MongoDB Atlas’da production database yarating. Render’da GitHub repozitoriyasidan Blueprint deploy boshlaganda `MONGO_URI` va `ALLOWED_ORIGINS` qiymatlarini kiriting; `JWT_SECRET` avtomatik generatsiya qilinadi. Atlas Network Access’da Render’dan ulanishga ruxsat bering, database user uchun kuchli alohida parol ishlating.
+
+Free Render instance uxlab qolishi va keyingi so‘rovda sovuq start bo‘lishi mumkin. Shu sababli real-time ulanish va bildirishnoma navbati uzluksiz ishlashi kafolatlanmaydi; production’da doimiy ishlaydigan tarifga o‘ting. Telegram bot alohida doimiy worker talab qiladi va bu Blueprint’ga kiritilmagan.
+
+### Vercel frontend
+
 GitHub’dan `Jamshidjalolov/oxu_digital` repozitoriyasini Vercel’da import qiling va **Root Directory** sifatida `oxu-web` ni tanlang. `oxu-web/vercel.json` build (`npm run build`), output (`dist`) va SPA route fallback’ni sozlaydi.
 
 Vercel Project Settings → Environment Variables’da `VITE_API_URL` ni production va zarur bo‘lsa preview muhitlari uchun backend manzilingizga o‘rnating. Qiymat `/api` bilan tugashi kerak, masalan `https://api.example.com/api`. Backendda `NODE_ENV=production`, `MONGO_URI`, tasodifiy kuchli `JWT_SECRET` va `ALLOWED_ORIGINS=https://<vercel-domain>` ni belgilang. Telegram yoki push ishlatilsa, ularga tegishli secret/VAPID qiymatlarini ham backend environment’iga kiriting. `VITE_API_URL` build vaqtida o‘qiladi, shuning uchun uni o‘zgartirgandan so‘ng qayta deploy qiling.
