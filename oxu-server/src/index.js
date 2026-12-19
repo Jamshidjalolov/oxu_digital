@@ -3,9 +3,11 @@ require('express-async-errors');
 const express = require('express');
 const cors = require('cors');
 const connectDB = require('./db');
+const { validateProductionConfig } = require('./security-config');
 
 const app = express();
 app.disable('x-powered-by');
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
 app.use(require('helmet')());
 app.use(cors({ origin(origin, callback) { callback(null, require('./realtime').originAllowed(origin)); } }));
 const { rateLimit } = require('express-rate-limit');
@@ -16,6 +18,10 @@ app.use('/api/open-lessons', require('./routes/open-lessons'));
 app.use('/api/pedagog-subjects', require('./routes/pedagog-subjects'));
 app.use(express.json({ limit: '512kb' }));
 
+app.use('/api/auth', (req, res, next) => {
+  res.setHeader('Cache-Control', 'no-store');
+  next();
+});
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/teacher', require('./routes/teacher'));
@@ -37,13 +43,10 @@ app.use((err, req, res, next) => {
   res.status(500).json({ message: 'Server xatosi' });
 });
 
-if (process.env.NODE_ENV === 'production' && (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'oxu_digital_secret_key_2026')) {
-  throw new Error('Production uchun kuchli JWT_SECRET belgilang');
-}
-
 module.exports = app;
 
 if (require.main === module) {
+  validateProductionConfig();
   const PORT = process.env.PORT || 5000;
   connectDB().then(async () => {
     if (process.env.NODE_ENV !== 'production') {

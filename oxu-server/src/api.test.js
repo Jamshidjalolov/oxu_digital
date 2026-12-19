@@ -437,6 +437,16 @@ test('login normalization and role guards', async () => {
   assert.equal((await call('GET', '/auth/me', null, adminToken)).data.user.role, 'admin');
 });
 
+test('authentication responses are never cached', async () => {
+  const response = await fetch(`${base}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone: '901000001', password: '123456' }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+});
+
 test('public registration is unavailable and cannot create accounts', async () => {
   const count = await User.countDocuments();
   for (const role of ['student', 'teacher', 'admin']) {

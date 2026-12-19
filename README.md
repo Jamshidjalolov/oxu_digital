@@ -30,7 +30,7 @@ Bu hisoblar yangi demo bazasida yaratiladi. Demo darslari 2026-yil 9–14-noyabr
 
 ## O‘z bazangiz bilan ishlash
 
-`oxu-server/.env.example` asosida `oxu-server/.env` yarating va `MONGO_URI`, `JWT_SECRET` ni belgilang. MongoDB ishlayotgan bo‘lishi kerak.
+`oxu-server/.env.example` asosida `oxu-server/.env` yarating va `MONGO_URI`, `JWT_SECRET` ni belgilang. Lokal uchun random JWT secret yarating: `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`. Production’da API startup kamida 32 baytli JWT secret, TLS MongoDB URI va aniq HTTPS `ALLOWED_ORIGINS` talab qiladi.
 
 ```sh
 npm run dev
@@ -52,7 +52,7 @@ Vercel bu repozitoriyada faqat React/Vite web frontend uchun sozlangan. Express 
 
 ### Render backend
 
-`render.yaml` Render Blueprint orqali `oxu-server` API’ni deploy qiladi. Avval MongoDB Atlas’da production database yarating. Render’da GitHub repozitoriyasidan Blueprint deploy boshlaganda `MONGO_URI` va `ALLOWED_ORIGINS` qiymatlarini kiriting; `JWT_SECRET` avtomatik generatsiya qilinadi. Atlas Network Access’da Render’dan ulanishga ruxsat bering, database user uchun kuchli alohida parol ishlating.
+`render.yaml` Render Blueprint orqali `oxu-server` API’ni deploy qiladi. Avval MongoDB Atlas’da production database yarating. Render’da GitHub repozitoriyasidan Blueprint deploy boshlaganda `MONGO_URI` va `ALLOWED_ORIGINS` qiymatlarini kiriting; `JWT_SECRET` avtomatik generatsiya qilinadi. Atlas SRV (`mongodb+srv://`) ulanish URI’si TLS’dan foydalanadi. Atlas Network Access’da Render’dan ulanishga ruxsat bering, database user uchun kuchli alohida parol ishlating.
 
 Free Render instance uxlab qolishi va keyingi so‘rovda sovuq start bo‘lishi mumkin. Shu sababli real-time ulanish va bildirishnoma navbati uzluksiz ishlashi kafolatlanmaydi; production’da doimiy ishlaydigan tarifga o‘ting. Telegram bot alohida doimiy worker talab qiladi va bu Blueprint’ga kiritilmagan.
 
