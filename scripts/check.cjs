@@ -10,7 +10,9 @@ if (!["test", "install", "build"].includes(mode))
   throw new Error("Use install, test or build");
 const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const webDirectory = path.resolve(__dirname, "..", "oxu-web");
-if (mode === "build" && !fs.existsSync(path.join(webDirectory, "node_modules", "vite", "bin", "vite.js"))) {
+const viteCommand = process.platform === "win32" ? "vite.cmd" : "vite";
+const viteLauncher = path.join(webDirectory, "node_modules", ".bin", viteCommand);
+if (mode === "build" && (process.env.VERCEL === "1" || !fs.existsSync(viteLauncher))) {
   console.log("[oxu-web] installing build dependencies");
   const install = spawnSync(npmCommand, ["ci", "--include=dev"], {
     cwd: webDirectory,
