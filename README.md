@@ -46,6 +46,14 @@ Bot uchun `oxu-bot/.env` da `BOT_TOKEN` kerak. `BOT_LINK_SECRET` backend va botd
 
 Web `/api` so‘rovlarini Vite orqali 5000-portga uzatadi. Alohida joylashtirishda `VITE_API_URL` ni belgilang. Production uchun `npm run build` natijasi `oxu-web/dist` ichida; serverda `/api` reverse proxy yoki alohida API URL kerak.
 
+## Vercel deploy (web frontend)
+
+Vercel bu repozitoriyada faqat React/Vite web frontend uchun sozlangan. Express API, MongoDB, WebSocket va bildirishnoma worker’ini doimiy ishlaydigan backend hostga joylashtiring; Vercel frontend projectiga backendni qo‘shmang.
+
+GitHub’dan `Jamshidjalolov/oxu_digital` repozitoriyasini Vercel’da import qiling va **Root Directory** sifatida `oxu-web` ni tanlang. `oxu-web/vercel.json` build (`npm run build`), output (`dist`) va SPA route fallback’ni sozlaydi.
+
+Vercel Project Settings → Environment Variables’da `VITE_API_URL` ni production va zarur bo‘lsa preview muhitlari uchun backend manzilingizga o‘rnating. Qiymat `/api` bilan tugashi kerak, masalan `https://api.example.com/api`. Backendda `NODE_ENV=production`, `MONGO_URI`, tasodifiy kuchli `JWT_SECRET` va `ALLOWED_ORIGINS=https://<vercel-domain>` ni belgilang. Telegram yoki push ishlatilsa, ularga tegishli secret/VAPID qiymatlarini ham backend environment’iga kiriting. `VITE_API_URL` build vaqtida o‘qiladi, shuning uchun uni o‘zgartirgandan so‘ng qayta deploy qiling.
+
 ## Telefon va native mobil ilova
 
 8081-portdagi versiya — brauzerda tekshirish uchun. Telefon yoki emulatorda alohida `oxu-mobile` papkasidan `npm start` ishlating. Haqiqiy telefonda `.env.example` asosida `EXPO_PUBLIC_API_URL=http://KOMPYUTER_IP:5000/api` qo‘ying; Android emulator uchun standart manzil `10.0.2.2`. Bitta 8081-portni ikki Expo jarayoni bilan band qilmang. Native push bildirishnomalari development build/APK, qurilma ruxsatlari va Expo loyiha sozlamalarini talab qiladi; web preview ularni tekshirmaydi.
