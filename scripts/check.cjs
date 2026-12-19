@@ -1,5 +1,6 @@
 const { spawnSync } = require("node:child_process");
 const path = require("node:path");
+const fs = require("node:fs");
 const mode = process.argv[2];
 const projects =
   mode === "build"
@@ -7,11 +8,23 @@ const projects =
     : ["oxu-server", "oxu-web", "oxu-mobile", "oxu-bot"];
 if (!["test", "install", "build"].includes(mode))
   throw new Error("Use install, test or build");
+const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+const webDirectory = path.resolve(__dirname, "..", "oxu-web");
+if (mode === "build" && !fs.existsSync(path.join(webDirectory, "node_modules", "vite", "bin", "vite.js"))) {
+  console.log("[oxu-web] installing build dependencies");
+  const install = spawnSync(npmCommand, ["ci", "--include=dev"], {
+    cwd: webDirectory,
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+  if (install.error) console.error(install.error.message);
+  if (install.status !== 0) process.exit(install.status || 1);
+}
 for (const project of projects) {
   console.log(`\n[${project}] ${mode}`);
   const args = mode === "build" ? ["run", "build"] : [mode];
   const result = spawnSync(
-    process.platform === "win32" ? "npm.cmd" : "npm",
+    npmCommand,
     args,
     {
       cwd: path.resolve(__dirname, "..", project),
