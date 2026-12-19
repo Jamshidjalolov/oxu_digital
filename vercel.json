@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "installCommand": "npm ci --prefix oxu-web",
+  "installCommand": "npm ci --include=dev --prefix oxu-web",
   "buildCommand": "npm --prefix oxu-web run build",
   "outputDirectory": "oxu-web/dist",
   "rewrites": [
