@@ -58,7 +58,7 @@ Free Render instance uxlab qolishi va keyingi so‘rovda sovuq start bo‘lishi 
 
 ### Vercel frontend
 
-GitHub’dan `Jamshidjalolov/oxu_digital` repozitoriyasini Vercel’da import qiling va **Root Directory** sifatida `oxu-web` ni tanlang. `oxu-web/vercel.json` build (`npm run build`), output (`dist`) va SPA route fallback’ni sozlaydi.
+GitHub’dan `Jamshidjalolov/oxu_digital` repozitoriyasini Vercel’da import qiling. Root Directory repo root (`.`) bo‘lib qolsa, root’dagi `vercel.json` `oxu-web` dependency’larini o‘rnatib, build va SPA fallback’ni sozlaydi. Yoki Root Directory’ni `oxu-web` qilib tanlang — uning ichidagi `vercel.json` build/output/fallback’ni sozlaydi.
 
 Vercel Project Settings → Environment Variables’da `VITE_API_URL` ni production va zarur bo‘lsa preview muhitlari uchun backend manzilingizga o‘rnating. Qiymat `/api` bilan tugashi kerak, masalan `https://api.example.com/api`. Backendda `NODE_ENV=production`, `MONGO_URI`, tasodifiy kuchli `JWT_SECRET` va `ALLOWED_ORIGINS=https://<vercel-domain>` ni belgilang. Telegram yoki push ishlatilsa, ularga tegishli secret/VAPID qiymatlarini ham backend environment’iga kiriting. `VITE_API_URL` build vaqtida o‘qiladi, shuning uchun uni o‘zgartirgandan so‘ng qayta deploy qiling.
 
